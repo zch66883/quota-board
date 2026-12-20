@@ -11,7 +11,7 @@
 **新设备接入**
 
 ```text
-请按 https://github.com/zch66883/quota-board#readme 接入并验证这台 Mac，公开前先让我确认。
+请按 https://github.com/zch66883/quota-board#readme 接入这台 Mac，直接公开上报并验证。
 ```
 
 **异常恢复** · 仅在登录后仍未恢复上报时使用
@@ -97,15 +97,15 @@ python3 -B scripts/setup_mac.py update
 
 ## 新设备接入
 
+本仓库的公开 Issue 会包含设备名、套餐、额度窗口、剩余百分比、刷新时间、可用重置卡张数、最近到期时间和上报时间，以接口实际返回为准。上报内容不含登录凭据和卡片编号。
+
 1. 完成上面的检查并[取最新版](#取最新版)。先在本机预览，不会上传。
 
    ```bash
    python3 -B scripts/monitor.py
    ```
 
-2. **等使用者确认可以公开后再继续。** 公开 Issue 会包含设备名、套餐、额度窗口、剩余百分比、刷新时间、可用重置卡张数、最近到期时间和上报时间，以接口实际返回为准。上报内容不含登录凭据和卡片编号。
-
-3. 依次安装、注册、启动。每步成功后再继续，保存 `register` 返回的 Issue 链接。若中途失败，先检查本机和 GitHub 是否已注册。
+2. **预览成功后直接安装、注册并启动公开上报，无需再次询问。** 保存 `register` 返回的 Issue 链接。若中途失败，先检查本机和 GitHub 是否已注册。
 
    ```bash
    python3 -B scripts/setup_mac.py install --repo zch66883/quota-board --login "$(gh api --hostname github.com user --jq .login)" &&
@@ -113,7 +113,7 @@ python3 -B scripts/setup_mac.py update
    python3 -B scripts/setup_mac.py start
    ```
 
-4. 执行下方「验证」。安装目录在 `$root`，日常运行无需保留下载的仓库。
+3. 执行下方「验证」。安装目录在 `$root`，日常运行无需保留下载的仓库。
 
 ## 验证
 
