@@ -1,16 +1,36 @@
-"""Read only quota windows from the local, signed-in Codex CLI. Python 3.9+."""
+"""Read quota windows and reset card availability from Codex. Python 3.9+."""
 import json
 import os
 import shutil
 import subprocess
 import sys
 import threading
+import time
 
 def plan_group(value):
     code = (value or '').lower().replace('_','').replace('-','').replace(' ','')
     if code in ('pro', 'prolite', 'pro100', 'pro200', 'pro500'):
         return 'pro'
     return code if code in ('plus', 'free') else None
+
+def reset_cards(summary):
+    """Keep only the count and the earliest confirmed expiry. Never export card IDs."""
+    count = summary.get('availableCount') if isinstance(summary, dict) else None
+    if type(count) is not int or count < 0:
+        return None
+    cards = {'count': count}
+    rows = summary.get('credits')
+    if not count or not isinstance(rows, list):
+        return cards
+    available = [r for r in rows if isinstance(r, dict) and r.get('status') == 'available']
+    # Missing or capped details cannot establish which card expires first.
+    if len(available) != count or any('expiresAt' not in r for r in available):
+        return cards
+    expiry = [r['expiresAt'] for r in available if r['expiresAt'] is not None]
+    now = time.time()
+    if all(type(t) is int and now < t <= 253402300799 for t in expiry):
+        cards['nextExpiry'] = min(expiry, default=None)
+    return cards
 
 def read_limits(executable):
     proc = subprocess.Popen([executable, 'app-server', '--listen', 'stdio://'],
@@ -38,7 +58,8 @@ def read_limits(executable):
             'name':'quota_monitor', 'title':'Quota Monitor', 'version':'1.0.0'}}})
         result(1)
         send({'method':'initialized', 'params':{}})
-        send({'id':2, 'method':'account/rateLimits/read'})
+        send({'id':2, 'method':'account/rateLimits/read',
+              'params':{'excludeResetCreditDetails':False}})
         data = result(2)
         by_id = data.get('rateLimitsByLimitId') or {}
         bucket = by_id.get('codex') if by_id else data.get('rateLimits')
@@ -75,7 +96,10 @@ def read_limits(executable):
                         'resetsAt':reset if type(reset) is int else None})
     if not windows and plan != 'free':
         raise RuntimeError('No active quota window returned')
-    return {'windows':windows,'plan':plan}
+    limits = {'windows':windows,'plan':plan}
+    if 'rateLimitResetCredits' in data:
+        limits['resetCards'] = reset_cards(data['rateLimitResetCredits'])
+    return limits
 
 def codex_command():
     cli = os.environ.get('CODEX_BIN') or shutil.which('codex')

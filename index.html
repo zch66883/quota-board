@@ -12,7 +12,7 @@
 *{box-sizing:border-box}
 :root{--ink:#182e35;--muted:#536970;--line:#e1e8eb;--accent:#087d70;--pad:22px}
 body{margin:0;min-height:100vh;background:#f5f8f9;color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
-main{width:min(1180px,calc(100% - 80px));margin:auto;padding:40px 0 56px}
+main{width:min(1390px,calc(100% - 64px));margin:auto;padding:40px 0 56px}
 header,.brand,button,.planTitle,.device,.meter,.date{display:flex;align-items:center}
 header{justify-content:space-between;margin-bottom:26px;gap:10px}
 .brand{gap:12px}
@@ -36,11 +36,17 @@ h2{font-size:19px;font-weight:660;margin:0}
 .count{font-size:13px;color:var(--muted)}
 section,.message{background:#fff;border:1px solid #dce5e8;border-radius:13px;overflow:hidden;box-shadow:0 2px 5px #19373f04}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
-col.state{width:9%}col.period{width:8%}col.quota{width:23%}col.when{width:19%}col.remainingTime{width:18%}
+col.state{width:7.5%}col.period{width:6%}col.quota{width:17%}col.when{width:15%}
+col.remainingTime{width:14%}col.cardCount{width:8%}col.cardExpiry{width:15%}
 th,td{padding:13px 12px;vertical-align:middle}
 th:first-child,.deviceCell{padding-left:var(--pad)}
-th:last-child,.timerCell{text-align:right;padding-right:var(--pad)}
-.timerCell{padding-left:0}
+th:last-child,.expiryCell{padding-right:var(--pad)}
+th:nth-child(6),.timerCell{text-align:right;padding-right:16px;padding-left:0}
+th:nth-child(7),.cardsCell{border-left:1px solid var(--line);text-align:center;padding-inline:5px}
+.cardsCell{font-weight:610;white-space:nowrap}
+.cardsCell.available{color:var(--accent)}
+.cardsCell.muted,.expiryCell.muted{color:var(--muted);font-size:14px;font-weight:450}
+.online .expiryCell.soon{color:#a65d06}
 th{background:#f8fafb;color:var(--muted);font-size:13px;font-weight:570;white-space:nowrap;padding-block:11px}
 td{border-top:1px solid var(--line);font-weight:470;height:62px}
 tr.group td{height:48px;padding-block:11px}
@@ -55,7 +61,7 @@ tbody:hover{background:#f8fbfb}
 .online .presence{color:#067154;background:#e5f7ef}
 .online .presence:before{background:#0b996e}
 .cycle,.empty{color:var(--muted);font-size:14px}
-.meter{gap:12px;margin-right:clamp(6px,1.5vw,20px)}
+.meter{gap:9px;margin-right:5px}
 .rail{height:7px;background:#e7eef0;border-radius:6px;overflow:hidden;flex:1}
 .level{height:100%;border-radius:inherit;background:var(--accent)}
 .percent{font-size:17px;font-weight:660;color:var(--accent);width:3.1em;text-align:right}
@@ -69,15 +75,17 @@ tbody:hover{background:#f8fbfb}
 .offline td,.unknown td,.offline .percent,.unknown .percent{color:#667880}
 .message{color:var(--muted);text-align:center;padding:32px 14px}
 #alert{color:#96550f;font-size:14px}
-@media(max-width:1120px){
+@media(max-width:1250px){
   :root{--pad:16px}
   main{width:calc(100% - 48px);padding-top:30px}
   th,td{padding-inline:8px}
-  col.state{width:10%}col.when{width:20%}col.quota{width:21%}
-  .meter{gap:8px;margin-right:9px}.date{gap:9px}
+  col.period{width:6.5%}col.when{width:15.5%}col.quota{width:15%}col.cardExpiry{width:16%}
+  th:nth-child(6),.timerCell{padding-right:12px}
+  .meter{gap:7px;margin-right:2px}.date{gap:9px}
   .device{gap:8px}.screen{width:28px;height:28px}
+  .percent{font-size:16px}
 }
-@media(min-width:760px) and (max-width:980px){
+@media(min-width:960px) and (max-width:1120px){
   :root{--pad:12px}
   main{width:calc(100% - 32px)}
   .screen{display:none}
@@ -87,9 +95,10 @@ tbody:hover{background:#f8fbfb}
   .meter{gap:6px;margin-right:4px}
   .percent{font-size:15px}
   .timerCell{font-size:13px}
-  col.quota{width:20%}col.when{width:21%}col.remainingTime{width:20%}
+  th:nth-child(6),.timerCell{padding-right:10px}
+  col.quota{width:13%}col.when{width:16%}col.remainingTime{width:15%}col.cardExpiry{width:16.5%}
 }
-@media(max-width:759px){
+@media(max-width:959px){
   main{max-width:600px;width:calc(100% - 32px);padding-top:25px}
   h1{font-size:clamp(18px,5.5vw,23px)}.logo{height:32px;width:32px}.brand{gap:9px}
   header{margin-bottom:20px}
@@ -100,9 +109,16 @@ tbody:hover{background:#f8fbfb}
   tbody{background:white;border:1px solid #dae5e8;border-radius:12px;overflow:hidden}
   tbody+tbody{margin-top:10px}
   tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:0 var(--pad) 12px}
-  td, tr.group td,td.deviceCell,td.timerCell,tr.more td{border:0;height:auto;padding:0}
+  td,tr.group td,td.deviceCell,td.timerCell,td.cardsCell,td.expiryCell,tr.more td{border:0;height:auto;padding:0}
   tr.more{border-top:1px dashed var(--line)}
-  tr:first-child .deviceCell,tr:first-child .statusCell{padding-block:12px}
+  tr:first-child .deviceCell,tr:first-child .statusCell{padding-block:12px 6px}
+  td.cardsCell,td.expiryCell{grid-row:2;display:flex;align-items:center;gap:8px;font-size:14px;min-height:30px;padding-bottom:7px}
+  td.cardsCell{grid-column:1 / -1;text-align:left;justify-self:start}
+  td.expiryCell{grid-column:1 / -1;justify-self:end;white-space:nowrap}
+  td.cardsCell:before,td.expiryCell:before{font-size:13px;color:var(--muted);font-weight:450}
+  td.cardsCell:before{content:"重置卡"}
+  td.expiryCell:before{content:"最近到期"}
+  td.expiryCell.blank{display:none}
   .device{font-size:15px}.screen{width:26px;height:26px}.screen svg{width:16px;height:16px}
   .presence{font-size:12px;line-height:23px}
   .cycle{display:none}
@@ -116,13 +132,27 @@ tbody:hover{background:#f8fbfb}
   .whenCell,.timerCell{min-height:25px}
   .meter{flex:1;margin:0;gap:6px}.percent{font-size:16px}
 }
+@media(min-width:720px) and (max-width:959px){
+  main{max-width:none}
+  table{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+  tbody+tbody{margin:0}
+}
 @media(max-width:380px){
   :root{--pad:12px}
   main{width:calc(100% - 22px)}
   .screen{display:none}
   .date{font-size:13px;gap:6px}
+  td.cardsCell,td.expiryCell{gap:4px;font-size:13px}
+  td.expiryCell:before{content:"到期"}
   .whenCell:before{content:"刷新（北京）"}
   .brand{gap:6px}.logo{height:28px;width:28px}
+}
+@media(max-width:310px){
+  td.expiryCell{grid-row:3;justify-self:stretch;justify-content:space-between}
+  .whenCell:before{content:"刷新"}
+  .timerCell{gap:4px;font-size:13px}
+  .logo,button svg{display:none}
+  h1{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){button:disabled svg{animation:none}}
 </style></head>
@@ -140,10 +170,11 @@ tbody:hover{background:#f8fbfb}
 <template id="planTable">
 <section>
 <table>
-<colgroup><col><col class="state"><col class="period"><col class="quota"><col class="when"><col class="remainingTime"></colgroup>
+<colgroup><col><col class="state"><col class="period"><col class="quota"><col class="when"><col class="remainingTime"><col class="cardCount"><col class="cardExpiry"></colgroup>
 <thead><tr>
   <th scope="col">设备名称</th><th scope="col">状态</th><th scope="col">周期</th>
   <th scope="col">剩余额度</th><th scope="col">下次刷新（北京时间）</th><th scope="col">倒计时</th>
+  <th scope="col">重置卡</th><th scope="col">最近到期（北京时间）</th>
 </tr></thead>
 </table>
 </section>
@@ -156,7 +187,7 @@ tbody:hover{background:#f8fbfb}
 'use strict';
 const board=document.querySelector('#board'), refresh=document.querySelector('#refresh'), notice=document.querySelector('#alert'), statusBox=document.querySelector('#status');
 const endpoint='https://api.github.com/repos/zch66883/quota-board/issues?state=open&labels=quota&sort=created&direction=asc&per_page=100';
-const beijing=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const beijing=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function el(tag,style='',text=''){
   const node=document.createElement(tag);node.className=style;node.textContent=text;return node;
 }
@@ -164,7 +195,7 @@ function dateLabel(ts){
   const wrap=el('div','date');
   if(!Number.isInteger(ts)||ts<=0||ts>253402300799){wrap.textContent='待确认';return wrap}
   const p=Object.fromEntries(beijing.formatToParts(ts*1000).map(x=>[x.type,x.value]));
-  wrap.append(el('span','',p.year+'-'+p.month+'-'+p.day),el('span','',p.hour+':'+p.minute));
+  wrap.append(el('span','',p.month+'月'+p.day+'日'),el('span','',p.hour+':'+p.minute));
   return wrap;
 }
 function countdown(seconds){
@@ -193,7 +224,39 @@ function updateTimers(){
     timer.classList.toggle('expired',ms<=0);
     if(ms>0)next=Math.min(next,ms<60000?ms:ms%60000+1);
   }
-  if(Number.isFinite(next))timerTick=setTimeout(updateTimers,next);
+  for(const cell of board.querySelectorAll('[data-expiry]')){
+    const ms=Number(cell.dataset.expiry)*1000-now;
+    const day=86400000;
+    cell.classList.toggle('soon',ms>0&&ms<=day);
+    if(ms<=0){
+      cell.textContent='待更新';
+      delete cell.dataset.expiry;
+    }else next=Math.min(next,ms>day?ms-day:ms);
+  }
+  if(Number.isFinite(next))timerTick=setTimeout(updateTimers,Math.min(next,86400000));
+}
+function appendCards(tr,cards,span){
+  const count=cards?.count;
+  const known=Number.isSafeInteger(count)&&count>=0;
+  const amount=el('td','cardsCell',known?count+' 张':'未上报');
+  const expiry=el('td','expiryCell');
+  amount.rowSpan=expiry.rowSpan=span;
+  tr.append(amount,expiry);
+  if(!known||!count){
+    amount.className+=' muted';
+    expiry.className+=' muted blank';
+    expiry.textContent='—';
+    return;
+  }
+  amount.className+=' available';
+  const ts=cards.nextExpiry;
+  if(Number.isInteger(ts)&&ts>0&&ts<=253402300799){
+    expiry.append(dateLabel(ts));
+    expiry.dataset.expiry=ts;
+  }else{
+    expiry.className+=' muted';
+    expiry.textContent=ts===null?'无到期日':'待确认';
+  }
 }
 function appendWindow(tr,w){
   const cycle=el('td','cycle','—'),cell=el('td','quotaCell');
@@ -257,6 +320,7 @@ function display(rows){
         tr.append(device,status);
       }
       appendWindow(tr,w);
+      if(!i)appendCards(tr,data.resetCards,windows.length);
       group.append(tr);
     });
     mark(group,connection(data.reportedAt,now));

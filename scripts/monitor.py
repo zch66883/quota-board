@@ -54,10 +54,27 @@ def write_json(path, obj):
     temp.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     temp.replace(path)
 
-def public_data(name, windows, plan):
+def card_text(cards):
+    if cards is None:
+        return '重置卡待确认'
+    count = cards['count']
+    if not count:
+        return '重置卡 0 张'
+    if 'nextExpiry' not in cards:
+        expiry = '到期时间待确认'
+    elif cards['nextExpiry'] is None:
+        expiry = '无到期日'
+    else:
+        when = datetime.fromtimestamp(cards['nextExpiry'], CN)
+        expiry = when.strftime('最近到期 %m月%d日 %H:%M（北京时间）')
+    return f'重置卡 {count} 张 ｜ {expiry}'
+
+def public_data(name, windows, plan, resetCards=None):
     data = {'name': name, 'windows': windows}
     if plan in ('pro','plus','free'):
         data['plan'] = plan
+    if resetCards is not None:
+        data['resetCards'] = {k:resetCards[k] for k in ('count','nextExpiry') if k in resetCards}
     return data
 
 def publish(data, root):
@@ -85,12 +102,12 @@ def main():
     name = computer_name()
     limits = read_limits(codex_command())
     windows = limits['windows']
-    title = render(name, windows)
+    title = render(name, windows) + ' ｜ ' + card_text(limits.get('resetCards'))
     print(title)
     if not opts.sync:
         return
     now = datetime.now(timezone.utc)
-    action, url = publish(public_data(name, windows, limits.get('plan')), BASE)
+    action, url = publish(public_data(name, **limits), BASE)
     print(action, url)
     write_json(BASE/'status.json', {'ok':True,'checked':now.isoformat(),'action':action,
                                     'url':url,'title':title})

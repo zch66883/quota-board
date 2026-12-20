@@ -61,7 +61,7 @@ def register():
     if not api(gh,'repos/'+repo)['permissions'].get('push'):
         sys.exit('Dashboard write access is required.')
     limits = read_limits(codex_command())
-    data = public_data(computer_name(),limits['windows'],limits.get('plan'))
+    data = public_data(computer_name(), **limits)
     sent = int(time.time())
     body = json.dumps({**data,'reportedAt':sent},ensure_ascii=False,separators=(',',':'))
     item = api(gh,'repos/'+repo+'/issues','POST',
@@ -69,6 +69,17 @@ def register():
     board.update(issue=item['number'], published=data, lastReport=sent)
     write_json(path,board)
     print(item['html_url'])
+
+def update():
+    """Upgrade the existing agent without registering another issue."""
+    path = ROOT/'public.json'
+    if not path.is_file() or not json.loads(path.read_text()).get('issue'):
+        sys.exit('No registered device found.')
+    for name in ('collector.py', 'monitor.py'):
+        temp = ROOT/(name+'.new')
+        shutil.copyfile(SRC/name, temp)
+        temp.replace(ROOT/name)
+    subprocess.run([sys.executable,'-B',str(ROOT/'monitor.py'),'--sync'],check=True)
 
 def start():
     if PLIST.exists():
@@ -85,7 +96,7 @@ def start():
 if __name__=='__main__':
     os.umask(0o077)
     p=argparse.ArgumentParser()
-    p.add_argument('mode',choices=['install','register','start','test-plist'])
+    p.add_argument('mode',choices=['install','register','start','update','test-plist'])
     p.add_argument('--gh',default=shutil.which('gh'))
     p.add_argument('--repo',default='')
     p.add_argument('--login',default='')
@@ -94,6 +105,8 @@ if __name__=='__main__':
         install(a.repo,a.login,a.gh)
     elif a.mode=='register':
         register()
+    elif a.mode=='update':
+        update()
     elif a.mode=='start':
         start()
     elif a.mode=='test-plist':
