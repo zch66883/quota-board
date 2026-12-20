@@ -198,10 +198,10 @@ function dateLabel(ts){
 }
 function countdown(seconds){
   if(seconds<=0)return '等待额度更新';
-  if(seconds<60)return '<1m';
+  if(seconds<60)return '0d0h<1m';
   const total=Math.floor(seconds/60);
   const days=Math.floor(total/1440),hours=Math.floor(total/60)%24,minutes=total%60;
-  return (days?days+'d':'')+(days||hours?hours+'h':'')+minutes+'m';
+  return days+'d'+hours+'h'+minutes+'m';
 }
 let timerTick;
 function updateTimers(){
