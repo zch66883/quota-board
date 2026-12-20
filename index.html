@@ -36,8 +36,8 @@ h2{font-size:19px;font-weight:660;margin:0}
 .count{font-size:13px;color:var(--muted)}
 section,.message{background:#fff;border:1px solid #dce5e8;border-radius:13px;overflow:hidden;box-shadow:0 2px 5px #19373f04}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
-col.state{width:7.5%}col.period{width:6%}col.quota{width:19%}col.when{width:24%}
-col.cardCount{width:8%}col.cardExpiry{width:15%}
+col.state{width:7.5%}col.period{width:6%}col.quota{width:17%}col.when{width:20.5%}
+col.cardCount{width:7%}col.cardExpiry{width:21.5%}
 th,td{padding:13px 12px;vertical-align:middle}
 th:first-child,.deviceCell{padding-left:var(--pad)}
 th:last-child,.expiryCell{padding-right:var(--pad)}
@@ -64,9 +64,8 @@ tbody:hover{background:#f8fbfb}
 .rail{height:7px;background:#e7eef0;border-radius:6px;overflow:hidden;flex:1}
 .level{height:100%;border-radius:inherit;background:var(--accent)}
 .percent{font-size:17px;font-weight:660;color:var(--accent);width:3.1em;text-align:right}
-.date{gap:12px;line-height:1.5;white-space:nowrap}
+.date{align-items:baseline;line-height:1.5;white-space:nowrap}
 .date span{font:inherit}
-.whenCell .date{gap:0;align-items:baseline}
 .date .countdown{font-size:.94em;color:var(--muted)}
 .expired{color:#63767d}
 .offline .screen,.unknown .screen{background:#eff2f4;color:#71818a}
@@ -78,8 +77,8 @@ tbody:hover{background:#f8fbfb}
   :root{--pad:16px}
   main{width:calc(100% - 48px);padding-top:30px}
   th,td{padding-inline:8px}
-  col.period{width:6.5%}col.when{width:24.5%}col.quota{width:17%}col.cardExpiry{width:16%}
-  .meter{gap:7px;margin-right:2px}.date{gap:9px}
+  col.period{width:6.5%}col.when{width:21%}col.quota{width:16%}
+  .meter{gap:7px;margin-right:2px}
   .device{gap:8px}.screen{width:28px;height:28px}
   .percent{font-size:16px}
 }
@@ -92,7 +91,7 @@ tbody:hover{background:#f8fbfb}
   .presence{padding:0 7px;gap:5px;font-size:12px}
   .meter{gap:6px;margin-right:4px}
   .percent{font-size:15px}
-  col.quota{width:16%}col.when{width:25%}col.cardExpiry{width:16.5%}
+  col.quota{width:15%}col.when{width:22.5%}col.cardExpiry{width:23%}
 }
 @media(max-width:959px){
   main{max-width:600px;width:calc(100% - 32px);padding-top:25px}
@@ -102,7 +101,7 @@ tbody:hover{background:#f8fbfb}
   .plan+.plan{margin-top:18px}.planTitle{gap:8px;margin-bottom:8px}h2{font-size:17px}
   section{background:none;border:0;box-shadow:none;overflow:visible}
   table,tbody{display:block}thead,colgroup{display:none}
-  tbody{background:white;border:1px solid #dae5e8;border-radius:12px;overflow:hidden}
+  tbody{background:white;border:1px solid #dae5e8;border-radius:12px;overflow:hidden;container-type:inline-size}
   tbody+tbody{margin-top:10px}
   tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:0 var(--pad) 12px}
   td,tr.group td,td.deviceCell,td.cardsCell,td.expiryCell,tr.more td{border:0;height:auto;padding:0}
@@ -125,7 +124,10 @@ tbody:hover{background:#f8fbfb}
   .quotaCell:before{content:attr(data-label);min-width:6em}
   .whenCell:before{content:"下次刷新"}
   .whenCell{min-height:25px}
-  .whenCell .date{flex-basis:14em}
+  .date{width:14.6em}
+  @container (max-width:390px){
+    td.expiryCell:has(.date){grid-row:3;justify-self:stretch;justify-content:space-between}
+  }
   .meter{flex:1;margin:0;gap:6px}.percent{font-size:16px}
 }
 @media(min-width:720px) and (max-width:959px){
@@ -137,14 +139,14 @@ tbody:hover{background:#f8fbfb}
   :root{--pad:12px}
   main{width:calc(100% - 22px)}
   .screen{display:none}
-  .date{font-size:13px;gap:6px}
+  .date{font-size:13px}
   td.cardsCell,td.expiryCell{gap:4px;font-size:13px}
   td.expiryCell:before{content:"到期"}
   .brand{gap:6px}.logo{height:28px;width:28px}
 }
 @media(max-width:310px){
   td.expiryCell{grid-row:3;justify-self:stretch;justify-content:space-between}
-  .whenCell{gap:4px}.whenCell .date{font-size:12px}
+  .whenCell{gap:4px}.date{font-size:12px}
   .logo,button svg{display:none}
   h1{font-size:16px}
 }
@@ -168,7 +170,7 @@ tbody:hover{background:#f8fbfb}
 <thead><tr>
   <th scope="col">设备名称</th><th scope="col">状态</th><th scope="col">周期</th>
   <th scope="col">剩余额度</th><th scope="col">下次刷新</th>
-  <th scope="col">重置卡</th><th scope="col">最近到期（北京时间）</th>
+  <th scope="col">重置卡</th><th scope="col">最近到期</th>
 </tr></thead>
 </table>
 </section>
@@ -185,18 +187,14 @@ const beijing=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2
 function el(tag,style='',text=''){
   const node=document.createElement(tag);node.className=style;node.textContent=text;return node;
 }
-function dateLabel(ts,withCountdown=false){
+function dateLabel(ts){
   const wrap=el('div','date');
   if(!Number.isInteger(ts)||ts<=0||ts>253402300799){wrap.textContent='待确认';return wrap}
   const p=Object.fromEntries(beijing.formatToParts(ts*1000).map(x=>[x.type,x.value]));
   const time=p.hour+':'+p.minute;
-  if(withCountdown){
-    const timer=el('span','countdown');
-    timer.dataset.reset=ts;
-    wrap.append(el('span','',p.month+'-'+p.day+' '+time),timer);
-  }else{
-    wrap.append(el('span','',p.month+'月'+p.day+'日'),el('span','',time));
-  }
+  const timer=el('span','countdown');
+  timer.dataset.reset=ts;
+  wrap.append(el('span','',p.month+'-'+p.day+' '+time),timer);
   return wrap;
 }
 function countdown(seconds){
@@ -271,7 +269,7 @@ function appendWindow(tr,w){
   rail.append(level);
   meter.append(rail,el('span','percent',w.remaining+'%'));
   cell.append(meter);
-  when.append(dateLabel(w.resetsAt,true));
+  when.append(dateLabel(w.resetsAt));
 }
 const offlineAfter=2*60*60;
 function connection(reportedAt,now){
