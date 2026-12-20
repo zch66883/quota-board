@@ -23,6 +23,8 @@ def computer_name():
     return clean[:75]
 
 def render(name, windows):
+    if not windows:
+        return name + ' ｜ Free ｜ 暂无额度数据'
     lowest = min(w['remaining'] for w in windows)
     color = '🟢' if lowest > 50 else '🟡' if lowest > 20 else '🔴'
     parts = [color + ' ' + name]
@@ -54,7 +56,7 @@ def write_json(path, obj):
 
 def public_data(name, windows, plan):
     data = {'name': name, 'windows': windows}
-    if plan in ('pro','plus'):
+    if plan in ('pro','plus','free'):
         data['plan'] = plan
     return data
 

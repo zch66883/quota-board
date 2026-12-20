@@ -10,7 +10,7 @@ def plan_group(value):
     code = (value or '').lower().replace('_','').replace('-','').replace(' ','')
     if code in ('pro', 'prolite', 'pro100', 'pro200', 'pro500'):
         return 'pro'
-    return 'plus' if code == 'plus' else None
+    return code if code in ('plus', 'free') else None
 
 def read_limits(executable):
     proc = subprocess.Popen([executable, 'app-server', '--listen', 'stdio://'],
@@ -40,6 +40,18 @@ def read_limits(executable):
         send({'method':'initialized', 'params':{}})
         send({'id':2, 'method':'account/rateLimits/read'})
         data = result(2)
+        by_id = data.get('rateLimitsByLimitId') or {}
+        bucket = by_id.get('codex') if by_id else data.get('rateLimits')
+        if not bucket or bucket.get('limitId') not in ('codex', None):
+            bucket = {}
+        plan = plan_group(bucket.get('planType'))
+        if not bucket.get('planType'):
+            # Some accounts have a plan but no active quota window.
+            send({'id':3, 'method':'account/read', 'params':{'refreshToken':False}})
+            try:
+                plan = plan_group((result(3).get('account') or {}).get('planType'))
+            except RuntimeError:
+                pass
     finally:
         timeout.cancel()
         try:
@@ -49,10 +61,6 @@ def read_limits(executable):
             proc.kill()
             proc.wait()
         proc.stdout.close()
-    by_id = data.get('rateLimitsByLimitId') or {}
-    bucket = by_id.get('codex') if by_id else data.get('rateLimits')
-    if not bucket or bucket.get('limitId') not in ('codex', None):
-        raise RuntimeError('No Codex quota bucket returned')
     windows = []
     for key in ('primary','secondary'):
         w = bucket.get(key)
@@ -65,9 +73,9 @@ def read_limits(executable):
             raise RuntimeError('Quota percentage unavailable')
         windows.append({'minutes':duration,'remaining':max(0,min(100,100-used)),
                         'resetsAt':reset if type(reset) is int else None})
-    if not windows:
+    if not windows and plan != 'free':
         raise RuntimeError('No active quota window returned')
-    return {'windows':windows,'plan':plan_group(bucket.get('planType'))}
+    return {'windows':windows,'plan':plan}
 
 def codex_command():
     cli = os.environ.get('CODEX_BIN') or shutil.which('codex')
