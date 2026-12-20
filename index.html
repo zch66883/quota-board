@@ -12,7 +12,7 @@
 *{box-sizing:border-box}
 :root{--ink:#132e35;--muted:#536b73;--line:#e2e9eb;--accent:#008576}
 body{margin:0;min-height:100vh;color:var(--ink);background:radial-gradient(ellipse 1050px 420px at 18% 0,#e3f4f0aa,transparent),#f5f8f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
-main{width:min(1080px,91%);margin:auto;padding:clamp(42px,9vh,112px) 0}
+main{width:min(1180px,93%);margin:auto;padding:clamp(42px,9vh,112px) 0}
 header,.brand,.device,.meter,.date,button{display:flex;align-items:center}
 header{justify-content:space-between;margin:0 0 30px;gap:8px}
 .brand{gap:14px}
@@ -27,9 +27,9 @@ button:disabled svg{animation:rotate 1s linear infinite}
 @keyframes rotate{to{transform:rotate(1turn)}}
 section{background:#fff;border:1px solid #dfe8ea;border-radius:20px;overflow:hidden;box-shadow:0 12px 38px #19373f07,0 2px 5px #19373f04}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
-col:nth-child(1){width:34%}col:nth-child(2){width:32%}
+col:nth-child(1){width:27%}col:nth-child(2){width:23%}col:nth-child(3),col:nth-child(4){width:25%}
 thead{background:#f9fbfc;color:var(--muted);font-size:15px}
-th,td{padding:18px clamp(14px,2.6vw,34px);font-weight:530}
+th,td{padding:18px clamp(14px,2vw,26px);font-weight:530}
 thead th{white-space:nowrap}
 td{font-size:17px;padding-block:31px;border-top:1px solid var(--line)}
 tr.group td{padding-block:18px}
@@ -46,26 +46,45 @@ tr.more td{border-top:1px dashed var(--line);padding-block:16px}
 .message{color:var(--muted);text-align:center;padding:36px 14px;border-top:1px solid var(--line)}
 #alert{color:#96550f;line-height:1.6;font-size:14px}
 [hidden]{display:none!important}
-@media(max-width:880px){.screen{padding:8px}.device{font-size:16px;gap:9px}.date{gap:6px;font-size:15px}.date b{font-size:18px}th,td{padding-inline:15px}.percent{font-size:20px}thead{font-size:14px}}
-@media(max-width:710px){
+.report .date{font-size:15px}
+.report .date b{font-size:17px;font-weight:580}
+.age{font-size:14px;color:var(--muted);margin-top:4px;line-height:1.4}
+.late .age{color:#a85007;font-weight:600}
+.late{background:#fff9ef}
+@media(max-width:1090px){.screen{padding:8px}.device{font-size:16px;gap:9px}.date{gap:6px;font-size:15px}.date b{font-size:18px}th,td{padding-inline:15px}.percent{font-size:20px}thead{font-size:14px}}
+@media(min-width:851px) and (max-width:980px){
+.date{flex-direction:column;align-items:flex-start;gap:0}
+.device{overflow-wrap:anywhere}.screen{display:none}
+}
+@media(max-width:850px){
 main{max-width:540px;width:calc(100% - 32px);padding-top:34px}
 h1{font-size:clamp(19px,5.5vw,25px)}.logo{height:35px;width:35px;border-radius:11px}.brand{gap:10px}header{margin-bottom:22px}
 button{padding:9px 11px;font-size:14px;gap:5px}
 section{background:none;border:0;box-shadow:none;overflow:visible}
 table,tbody,tr,td{display:block;width:100%}thead,colgroup{display:none}
-tbody{margin-bottom:16px;background:white;border:1px solid #dfe8ea;box-shadow:0 6px 18px #18373a06;border-radius:17px;overflow:hidden}
+tbody{display:flex;flex-direction:column;margin-bottom:16px;background:white;border:1px solid #dfe8ea;box-shadow:0 6px 18px #18373a06;border-radius:17px;overflow:hidden}
 td, tr.group td, tr.more td{border:none;padding:12px 20px}
 td.deviceCell,tr.group td.deviceCell{padding-block:18px;border-bottom:1px solid var(--line);margin-bottom:7px}
 .device{font-size:18px;gap:12px}.meter{gap:12px}.percent{font-size:21px}
 td.quotaCell,td.whenCell{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .quotaCell .meter{flex:1}.rail{margin-left:18px;height:9px}
 td.quotaCell:before{content:attr(data-label);color:var(--muted);font-size:14px}
-td.whenCell:before{content:"刷新时间（北京）";font-size:14px;color:var(--muted)}
+td.whenCell:before{content:"下次刷新（北京）";font-size:14px;color:var(--muted)}
 td.whenCell,tr.group td.whenCell{padding-top:2px;padding-bottom:20px}
 .date{gap:7px;justify-content:flex-end;font-size:14px}.date b{font-size:16px}.cycle{display:none}
+tr,tr.more,tr.group{display:contents}td.report,tr.group td.report{order:1;border-top:1px solid var(--line);padding-block:14px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 8px}
+td.report:before{content:"最后上报（北京）";font-size:14px;color:var(--muted)}
+.report .date{font-size:14px}.report .date b{font-size:16px}
+.age{grid-column:2;text-align:right;margin:0}
+tr.group td.quotaCell, tr.group td.whenCell {padding-block:8px}
+tr.group td.whenCell{padding-bottom:14px}
 .message{border:0;background:#fff;border-radius:17px}
 }
-@media(max-width:400px){td,tr.group td,tr.more td{padding-inline:14px}.date{gap:5px;font-size:13px}.date b{font-size:15px}td.whenCell:before{content:"北京时间"}}
+@media(max-width:400px){td,tr.group td,tr.more td{padding-inline:14px}.date{gap:5px;font-size:13px}.date b{font-size:15px}td.whenCell:before{content:"下次刷新（北京）"}}
+@media(max-width:365px){
+td.whenCell:before{content:"下次刷新"}td.report:before{content:"最后上报"}
+.report .date,.date{font-size:13px}.report .date b{font-size:15px}
+}
 @media(prefers-reduced-motion:reduce){button:disabled svg{animation:none}}
 </style></head>
 <body>
@@ -80,8 +99,8 @@ td.whenCell,tr.group td.whenCell{padding-top:2px;padding-bottom:20px}
 </header>
 <section aria-label="设备额度">
 <table id="board">
-<colgroup><col><col><col></colgroup>
-<thead><tr><th scope="col">设备名称</th><th scope="col">剩余额度</th><th scope="col">下次刷新时间（北京时间）</th></tr></thead>
+<colgroup><col><col><col><col></colgroup>
+<thead><tr><th scope="col">设备名称</th><th scope="col">剩余额度</th><th scope="col">下次刷新时间（北京时间）</th><th scope="col">最后上报时间（北京时间）</th></tr></thead>
 </table>
 <div class="message" id="status" role="status">正在读取额度…</div>
 </section>
@@ -101,6 +120,22 @@ function dateLabel(ts){
   if(!Number.isInteger(ts)||ts<=0||ts>253402300799){wrap.textContent='待确认';return wrap}
   const p=Object.fromEntries(beijing.formatToParts(ts*1000).map(x=>[x.type,x.value]));
   wrap.append(el('span','',p.year+'年'+p.month+'月'+p.day+'日'),el('b','',p.hour+':'+p.minute));return wrap;
+}
+function ageLabel(seconds){
+  const m=Math.max(0,Math.floor(seconds/60));
+  if(m<1)return '刚刚';
+  if(m<30)return m+' 分钟前';
+  if(m<60)return m+' 分钟未更新';
+  if(m<1440)return Math.floor(m/60)+' 小时未更新';
+  return Math.floor(m/1440)+' 天未更新';
+}
+function updateAges(){
+  const now=Date.now()/1000;
+  for(const cell of board.querySelectorAll('.report[data-time]')){
+    const seconds=now-Number(cell.dataset.time);
+    cell.querySelector('.age').textContent=ageLabel(seconds);
+    cell.classList.toggle('late',seconds>=1800);
+  }
 }
 function display(rows){
   const groups=[];
@@ -125,10 +160,20 @@ function display(rows){
       const meter=el('div','meter'),rail=el('div','rail'),level=el('div','level');
       if(w.remaining<=50)meter.style.setProperty('--accent',w.remaining<=20?'#bd3939':'#af6407');
       level.style.width=w.remaining+'%';rail.append(level);meter.append(rail,el('span','percent',w.remaining+'%'));cell.append(meter);
-      when.append(dateLabel(w.resetsAt));tr.append(cell,when);group.append(tr);
+      when.append(dateLabel(w.resetsAt));tr.append(cell,when);
+      if(!i){
+        const report=el('td','report');
+        report.rowSpan=windows.length;
+        if(Number.isInteger(data.reportedAt)&&data.reportedAt>0){
+          report.dataset.time=data.reportedAt;
+          report.append(dateLabel(data.reportedAt),el('div','age'));
+        }else report.append(el('div','date','待上报'));
+        tr.append(report);
+      }
+      group.append(tr);
     });groups.push(group);
   }
-  board.querySelectorAll('tbody').forEach(t=>t.remove());board.append(...groups);
+  board.querySelectorAll('tbody').forEach(t=>t.remove());board.append(...groups);updateAges();
   statusBox.hidden=!!groups.length;if(!groups.length)statusBox.textContent='暂无设备上报';
 }
 let checked=0;
@@ -147,8 +192,9 @@ async function load(){
   }finally{clearTimeout(timer);refresh.disabled=false;board.removeAttribute('aria-busy')}
 }
 refresh.addEventListener('click',load);
+setInterval(()=>{if(!document.hidden)updateAges()},30000);
 setInterval(()=>{if(!document.hidden)load()},300000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-checked>300000)load()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateAges();if(Date.now()-checked>300000)load()}});
 load();
 </script>
 </body></html>
