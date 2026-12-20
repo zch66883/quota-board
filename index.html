@@ -45,7 +45,6 @@ th:nth-child(6),.cardsCell{border-left:1px solid var(--line);text-align:center;p
 .cardsCell{font-weight:610;white-space:nowrap}
 .cardsCell.available{color:var(--accent)}
 .cardsCell.muted,.expiryCell.muted{color:var(--muted);font-size:14px;font-weight:450}
-.online .expiryCell.soon{color:#a65d06}
 th{background:#f8fafb;color:var(--muted);font-size:13px;font-weight:570;white-space:nowrap;padding-block:11px}
 td{border-top:1px solid var(--line);font-weight:470;height:62px}
 tr.group td{height:48px;padding-block:11px}
@@ -67,7 +66,7 @@ tbody:hover{background:#f8fbfb}
 .date{align-items:baseline;line-height:1.5;white-space:nowrap}
 .date span{font:inherit}
 .date .countdown{font-size:.94em;color:var(--muted)}
-.expired{color:#63767d}
+.date .countdown.soon{color:#b45309;font-weight:600}
 .offline .screen,.unknown .screen{background:#eff2f4;color:#71818a}
 .offline .level,.unknown .level{background:#a1afb5}
 .offline td,.unknown td,.offline .percent,.unknown .percent{color:#667880}
@@ -212,19 +211,14 @@ function updateTimers(){
   let next=Infinity;
   for(const timer of board.querySelectorAll('.countdown')){
     const ms=Number(timer.dataset.reset)*1000-now;
+    if(ms<=0){
+      const expiry=timer.closest('.expiryCell');
+      if(expiry){expiry.textContent='待更新';continue}
+    }
     const text='（'+countdown(ms/1000)+'）';
     if(timer.textContent!==text)timer.textContent=text;
-    timer.classList.toggle('expired',ms<=0);
+    timer.classList.toggle('soon',ms>0&&ms<86400000);
     if(ms>0)next=Math.min(next,ms<60000?ms:ms%60000+1);
-  }
-  for(const cell of board.querySelectorAll('[data-expiry]')){
-    const ms=Number(cell.dataset.expiry)*1000-now;
-    const day=86400000;
-    cell.classList.toggle('soon',ms>0&&ms<=day);
-    if(ms<=0){
-      cell.textContent='待更新';
-      delete cell.dataset.expiry;
-    }else next=Math.min(next,ms>day?ms-day:ms);
   }
   if(Number.isFinite(next))timerTick=setTimeout(updateTimers,Math.min(next,86400000));
 }
@@ -245,7 +239,6 @@ function appendCards(tr,cards,span){
   const ts=cards.nextExpiry;
   if(Number.isInteger(ts)&&ts>0&&ts<=253402300799){
     expiry.append(dateLabel(ts));
-    expiry.dataset.expiry=ts;
   }else{
     expiry.className+=' muted';
     expiry.textContent=ts===null?'无到期日':'待确认';
