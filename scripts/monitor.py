@@ -67,7 +67,7 @@ def publish(data, root):
     repo = board['repo']
     url = f'https://github.com/{repo}/issues/{number}'
     sent = int(time.time())
-    # Skip unchanged readings until the third five-minute check.
+    # Avoid duplicate writes just after registration or a quick restart.
     if board.get('published') == data and 0 <= sent - board.get('lastReport', 0) < 870:
         return 'local', url
     body = json.dumps({**data,'reportedAt':sent}, ensure_ascii=False, separators=(',',':'))

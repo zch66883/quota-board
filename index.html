@@ -220,7 +220,7 @@ function appendWindow(tr,w){
     left.append(timer);
   }else left.append(el('span','empty','—'));
 }
-const offlineAfter=30*60;
+const offlineAfter=2*60*60;
 function connection(reportedAt,now){
   if(!Number.isInteger(reportedAt)||reportedAt<=0)return 'unknown';
   return now-reportedAt>=offlineAfter?'offline':'online';
@@ -229,7 +229,7 @@ function mark(group,state){
   const badge=group.querySelector('.presence');
   group.className=state;
   badge.textContent={online:'在线',offline:'离线',unknown:'待确认'}[state];
-  badge.title={online:'最近 30 分钟内有上报',offline:'已连续 30 分钟没有上报，显示上次读数',unknown:'暂时无法确认设备状态'}[state];
+  badge.title={online:'最近 2 小时内有上报',offline:'已连续 2 小时没有上报，显示上次读数',unknown:'暂时无法确认设备状态'}[state];
 }
 function display(rows){
   const groups={pro:[],plus:[],free:[],other:[]},now=Date.now()/1000;
@@ -295,11 +295,13 @@ async function load(){
   }finally{clearTimeout(timer);refresh.disabled=false;board.removeAttribute('aria-busy')}
 }
 refresh.addEventListener('click',load);
-setInterval(()=>{if(!document.hidden)load()},300000);
+// Refresh GitHub data only. Each Mac queries Codex on its own hourly schedule.
+const boardRefreshMs=5*60*1000;
+setInterval(()=>{if(!document.hidden)load()},boardRefreshMs);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;
   updateTimers();
-  if(Date.now()-checked>=300000)load();
+  if(Date.now()-checked>=boardRefreshMs)load();
 });
 load();
 </script>

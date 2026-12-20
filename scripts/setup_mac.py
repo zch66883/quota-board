@@ -26,7 +26,7 @@ def agent(root):
     codex = os.path.abspath(codex)
     search_path = os.path.dirname(codex) + ':/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin'
     return {'Label':LABEL,'ProgramArguments':[sys.executable,'-B',str(root/'monitor.py'),'--sync'],
-            'WorkingDirectory':str(root),'RunAtLoad':True,'StartInterval':300,
+            'WorkingDirectory':str(root),'RunAtLoad':True,'StartInterval':3600,
             'ProcessType':'Background','LimitLoadToSessionType':'Aqua','ExitTimeOut':12,
             'EnvironmentVariables':{'PATH':search_path,'CODEX_BIN':codex,
                                     'LANG':'en_US.UTF-8','GH_PROMPT_DISABLED':'1','GH_NO_UPDATE_NOTIFIER':'1'}}
