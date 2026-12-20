@@ -1,0 +1,104 @@
+"""Preview local quota, or update this Mac's existing public dashboard issue."""
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from zoneinfo import ZoneInfo
+from collector import codex_command, read_limits
+
+CN = ZoneInfo('Asia/Shanghai')
+BASE = Path(__file__).resolve().parent
+
+def computer_name():
+    raw = subprocess.check_output(['/usr/sbin/scutil', '--get', 'ComputerName'],
+                                  encoding='utf-8', timeout=5)
+    clean = ' '.join(raw.split()).replace('@','＠').replace('#','＃')
+    if not clean:
+        raise RuntimeError('macOS ComputerName is empty')
+    return clean[:75]
+
+def render(name, windows):
+    lowest = min(w['remaining'] for w in windows)
+    color = '🟢' if lowest > 50 else '🟡' if lowest > 20 else '🔴'
+    parts = [color + ' ' + name]
+    for w in sorted(windows,key=lambda x:x['minutes']):
+        minutes, value, reset = w['minutes'], w['remaining'], w['resetsAt']
+        cycle = {10080:'本周', 300:'5小时'}.get(minutes, str(minutes)+'分钟')
+        date = datetime.fromtimestamp(reset,CN).strftime('%m月%d日 %H:%M')+' 刷新' if reset else '刷新时间待确认'
+        parts.extend([f'{cycle}剩余 {value:g}%',date])
+    return ' ｜ '.join(parts) + '（北京时间）'
+
+def api(gh, path, method='GET', body=None):
+    cmd = [gh, 'api', '--hostname', 'github.com', '--method', method, path]
+    env = dict(os.environ,GH_PROMPT_DISABLED='1', GH_NO_UPDATE_NOTIFIER='1')
+    data = None
+    if body is not None:
+        cmd.extend(['--input','-'])
+        data=json.dumps(body, ensure_ascii=False)
+    res = subprocess.run(cmd, text=True, input=data, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, encoding='utf-8',timeout=28,env=env)
+    if res.returncode:
+        status = re.search(r'HTTP (\d{3})',res.stderr)
+        raise RuntimeError('GitHub '+method+' failed, '+(status[0] if status else 'check GitHub CLI login and network'))
+    return json.loads(res.stdout)
+
+def write_json(path, obj):
+    temp=path.with_suffix('.tmp')
+    temp.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    temp.replace(path)
+
+def public_data(name, windows, plan):
+    data = {'name': name, 'windows': windows}
+    if plan in ('pro','plus'):
+        data['plan'] = plan
+    return data
+
+def publish(data, root):
+    path = root / 'public.json'
+    board = json.loads(path.read_text(encoding='utf-8'))
+    number = int(board['issue'])
+    repo = board['repo']
+    url = f'https://github.com/{repo}/issues/{number}'
+    sent = int(time.time())
+    # Skip unchanged readings until the third five-minute check.
+    if board.get('published') == data and 0 <= sent - board.get('lastReport', 0) < 870:
+        return 'local', url
+    body = json.dumps({**data,'reportedAt':sent}, ensure_ascii=False, separators=(',',':'))
+    api(str(root/'gh'), f'repos/{repo}/issues/{number}', 'PATCH',
+        {'title':data['name'], 'body':body})
+    board.update(published=data, lastReport=sent)
+    write_json(path, board)
+    return 'updated', url
+
+def main():
+    os.umask(0o077)
+    arg=argparse.ArgumentParser(description=__doc__)
+    arg.add_argument('--sync',action='store_true',help='update the configured public dashboard issue')
+    opts=arg.parse_args()
+    name = computer_name()
+    limits = read_limits(codex_command())
+    windows = limits['windows']
+    title = render(name, windows)
+    print(title)
+    if not opts.sync:
+        return
+    now = datetime.now(timezone.utc)
+    action, url = publish(public_data(name, windows, limits.get('plan')), BASE)
+    print(action, url)
+    write_json(BASE/'status.json', {'ok':True,'checked':now.isoformat(),'action':action,
+                                    'url':url,'title':title})
+
+if __name__=='__main__':
+    try:
+        main()
+    except Exception as err:
+        message=str(err) if type(err) is RuntimeError else type(err).__name__
+        if '--sync' in sys.argv:
+            write_json(BASE/'status.json',{'ok':False,'checked':datetime.now(timezone.utc).isoformat(),'error':message})
+        print(message,file=sys.stderr)
+        sys.exit(1)

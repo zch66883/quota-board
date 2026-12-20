@@ -1,0 +1,11 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.env
+.env.*
+public.json
+status.json
+config.json
+private-config.disabled
+monitor.lock
+gh
