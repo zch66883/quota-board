@@ -1,5 +1,14 @@
 # [Codex 额度看板](https://zch66883.github.io/quota-board/)
 
+**复制给新 Mac 上的 ChatGPT 或 Codex**
+
+```text
+请按 https://github.com/zch66883/quota-board#readme 中的「接入另一台 Mac」操作，将这台 Mac 接入现有额度看板。
+先检查本机是否已接入，已有记录就沿用原 Issue。核对 GitHub 写权限，需要登录时请提示我在本机操作。
+首次接入时，请先预览设备名和额度信息。等我确认可以公开后，再注册并设置每 5 分钟自动检查一次。
+最后验证看板上这台 Mac 显示在线、额度与本机一致，并把对应的 Issue 链接发给我。
+```
+
 ## 工作原理
 
 [采集脚本](./scripts/)每 5 分钟通过 Codex 官方接口 `account/rateLimits/read` 读取本机登录账号的额度。每台设备固定使用一条 GitHub Issue，数据有变化就更新原记录，无变化时约每 15 分钟上报一次。
