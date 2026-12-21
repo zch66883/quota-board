@@ -287,7 +287,7 @@ function showMismatch(badge){
   badge.classList.toggle('mismatch',!!mismatch);
 }
 async function checkReports(){
-  const badges=board.querySelectorAll('.online .presence[data-version]');
+  const badges=board.querySelectorAll('.online .presence');
   if(!badges.length)return;
   const newest=Math.max(...Array.from(badges,b=>Number(b.dataset.reportedAt)));
   if(release&&newest<=release.checkedThrough){
@@ -330,10 +330,9 @@ function display(rows){
         name.append(document.querySelector('#monitor').content.cloneNode(true),el('span','device-name',data.name));
         device.append(name);
         const badge=el('span','presence');
-        if(typeof data.version==='string'&&/^\d+\.\d+\.\d+$/.test(data.version)){
-          badge.dataset.version=data.version;
-          badge.dataset.reportedAt=data.reportedAt;
-        }
+        badge.dataset.reportedAt=data.reportedAt;
+        // Legacy devices report quota without a version.
+        badge.dataset.version=typeof data.version==='string'?data.version:'';
         status.append(badge);
         tr.append(device,status);
       }
