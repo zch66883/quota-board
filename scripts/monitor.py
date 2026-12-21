@@ -97,17 +97,13 @@ def publish(data, root):
     write_json(path, board)
     return 'updated', url
 
-def main():
-    os.umask(0o077)
-    arg=argparse.ArgumentParser(description=__doc__)
-    arg.add_argument('--sync',action='store_true',help='update the configured public dashboard issue')
-    opts=arg.parse_args()
+def run_once(sync):
     name = computer_name()
     limits = read_limits(codex_command())
     windows = limits['windows']
     title = render(name, windows) + ' ｜ ' + card_text(limits.get('resetCards'))
     print(title)
-    if not opts.sync:
+    if not sync:
         return
     now = datetime.now(timezone.utc)
     action, url = publish(public_data(name, **limits), BASE)
@@ -115,14 +111,31 @@ def main():
     write_json(BASE/'status.json', {'ok':True,'version':VERSION,'updateStatus':UPDATE_STATUS,'checked':now.isoformat(),'action':action,
                                     'url':url,'title':title})
 
-if __name__=='__main__':
+def attempt(sync):
     try:
-        main()
+        run_once(sync)
+        return 0
     except Exception as err:
         message=str(err) if type(err) is RuntimeError else type(err).__name__
-        if '--sync' in sys.argv:
-            write_json(BASE/'status.json',{'ok':False,'version':VERSION,'updateStatus':UPDATE_STATUS,'checked':datetime.now(timezone.utc).isoformat(),'error':message})
+        if sync:
+            write_json(BASE/'status.json',{'ok':False,'version':VERSION,'updateStatus':UPDATE_STATUS,
+                                           'checked':datetime.now(timezone.utc).isoformat(),'error':message})
         print(message,file=sys.stderr)
         # Keep transient service and login errors separate from broken releases.
         transient = isinstance(err, (RuntimeError, OSError, subprocess.SubprocessError))
-        sys.exit(75 if transient else 1)
+        return 75 if transient else 1
+
+def main():
+    os.umask(0o077)
+    arg=argparse.ArgumentParser(description=__doc__)
+    arg.add_argument('--sync',action='store_true',help='update the configured public dashboard issue')
+    opts=arg.parse_args()
+    code = attempt(opts.sync)
+    # Trials, rollback checks and legacy launchers must finish in one attempt.
+    if code and opts.sync and os.environ.get('QUOTA_SLOT') == 'current':
+        time.sleep(30 * 60)
+        return attempt(True)
+    return code
+
+if __name__=='__main__':
+    sys.exit(main())

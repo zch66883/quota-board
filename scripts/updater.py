@@ -1,4 +1,4 @@
-"""Run the hourly check and sync, with one delayed retry if the task fails."""
+"""Manage installed releases and launch the monitor."""
 import fcntl
 import json
 import os
@@ -7,7 +7,6 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
@@ -75,10 +74,12 @@ def validate(path, target):
 
 
 def sync(root, payload, status):
-    env = dict(os.environ, QUOTA_ROOT=str(root), QUOTA_UPDATE_STATUS=status)
+    env = dict(os.environ, QUOTA_ROOT=str(root), QUOTA_UPDATE_STATUS=status,
+               QUOTA_SLOT=payload.name)
+    # Bound a stuck process within the hourly launch interval.
     try:
         return subprocess.run([sys.executable, '-B', str(payload / 'monitor.py'), '--sync'],
-                              env=env, timeout=110).returncode
+                              env=env, timeout=55 * 60).returncode
     except subprocess.TimeoutExpired:
         return TEMPFAIL
 
@@ -168,13 +169,6 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 0
-        try:
-            if run(ROOT) == 0:
-                return 0
-        except Exception as err:
-            print('Quota task failed:', type(err).__name__, file=sys.stderr)
-        # Keep the same lock and launchd schedule. Never retry the retry.
-        time.sleep(30 * 60)
         return run(ROOT)
 
 

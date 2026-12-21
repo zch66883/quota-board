@@ -13,6 +13,7 @@ import zipfile
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO/'scripts'))
+import monitor
 import setup_mac as setup
 import updater as up
 
@@ -213,15 +214,30 @@ else:
             self.assertEqual(up.main(),0)
             run.assert_not_called()
 
-    def test_one_delayed_retry_only_after_a_failed_task(self):
-        for first,second in [(0,None),(up.TEMPFAIL,0),(1,up.TEMPFAIL),(OSError(),1)]:
-            with self.subTest(first=first), patch.object(up,'ROOT',self.root), \
-                    patch.object(up,'run',side_effect=[first,second]) as run, \
-                    patch.object(up,'time') as clock,patch.object(os,'umask'):
-                self.assertEqual(up.main(),0 if first==0 else second)
-                if first==0:
-                    clock.sleep.assert_not_called()
-                    run.assert_called_once_with(self.root)
-                else:
+    def test_monitor_retries_only_the_active_sync_once(self):
+        for slot,sync,first,retry in [('current',True,75,True),('current',True,1,True),
+                                     ('current',True,0,False),('current',False,1,False),
+                                     ('staging',True,75,False),('backup',True,1,False),
+                                     ('',True,75,False)]:
+            args=['monitor.py','--sync'] if sync else ['monitor.py']
+            with self.subTest(slot=slot,sync=sync,first=first), patch.dict(os.environ,QUOTA_SLOT=slot), \
+                    patch.object(sys,'argv',args),patch.object(os,'umask'), \
+                    patch.object(monitor,'attempt',side_effect=[first,75]) as attempt, \
+                    patch.object(monitor,'time') as clock:
+                self.assertEqual(monitor.main(),75 if retry else first)
+                self.assertEqual(attempt.call_count,2 if retry else 1)
+                if retry:
                     clock.sleep.assert_called_once_with(1800)
-                    self.assertEqual(run.call_count,2)
+                else:
+                    clock.sleep.assert_not_called()
+
+    def test_launcher_starts_monitor_once_and_allows_delayed_retry(self):
+        self.release('1.0.0')
+        with patch.object(up,'ROOT',self.root), patch.object(os,'umask'), \
+                patch.object(up,'latest',return_value='1.0.0') as latest, \
+                patch.object(subprocess,'run',return_value=subprocess.CompletedProcess([],75)) as launch:
+            self.assertEqual(up.main(),75)
+            latest.assert_called_once_with(self.root)
+            launch.assert_called_once()
+            self.assertEqual(launch.call_args.kwargs['env']['QUOTA_SLOT'],'current')
+            self.assertGreater(launch.call_args.kwargs['timeout'],1800 + 2 * 110)
