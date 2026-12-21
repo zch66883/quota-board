@@ -52,13 +52,14 @@ tr.more td{border-top:1px dashed var(--line)}
 tbody:hover{background:#f8fbfb}
 .device{gap:11px;font-weight:590;overflow-wrap:anywhere}
 .device-name{min-width:0}
-.updateNote{flex:none;color:#b45309;background:#fff4e3;border-radius:6px;padding:1px 5px;font-size:12px;font-weight:550}
 .screen{display:grid;place-items:center;border-radius:8px;background:#ebf6f3;color:#0b796d;flex:none;width:32px;height:32px}
 .screen svg{width:18px;height:18px}
 .presence{display:inline-flex;align-items:center;gap:6px;border-radius:20px;background:#ecf0f2;color:#566971;font-size:13px;font-weight:550;line-height:24px;padding:0 10px;white-space:nowrap;vertical-align:middle}
 .presence:before{content:"";width:7px;height:7px;border-radius:50%;background:#819099}
 .online .presence{color:#067154;background:#e5f7ef}
 .online .presence:before{background:#0b996e}
+.online .presence.mismatch{color:#855700;background:#fff6d6}
+.online .presence.mismatch:before{background:#dfa400}
 .cycle,.empty{color:var(--muted);font-size:14px}
 .meter{gap:9px;margin-right:5px}
 .rail{height:7px;background:#e7eef0;border-radius:6px;overflow:hidden;flex:1}
@@ -275,41 +276,35 @@ function mark(group,state){
   const badge=group.querySelector('.presence');
   group.className=state;
   badge.textContent={online:'在线',offline:'离线',unknown:'待确认'}[state];
-  badge.title={online:'最近 2 小时内有上报',offline:'已连续 2 小时没有上报，显示上次读数',unknown:'暂时无法确认设备状态'}[state];
+  if(state==='online')badge.removeAttribute('title');
+  else badge.title=state==='offline'?'已连续 2 小时没有上报，显示上次读数':'暂时无法确认设备状态';
 }
-let latestVersion='',releaseChecked=0;
-function stableVersion(value){
-  return typeof value==='string'&&/^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2}$/.test(value)?value:'';
+let release=null;
+function showMismatch(badge){
+  // A release cannot change the meaning of a report made before it was published.
+  const mismatch=release&&Number(badge.dataset.reportedAt)>release.publishedAt&&
+    badge.dataset.version!==release.version;
+  badge.classList.toggle('mismatch',!!mismatch);
 }
-function isOlder(local,latest){
-  const a=local.split('.').map(Number),b=latest.split('.').map(Number);
-  for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]<b[i];
-  return false;
-}
-function showVersion(device){
-  const local=device.dataset.version;
-  const failed=device.dataset.updateStatus==='failed';
-  const pending=device.dataset.updateStatus==='pending'||(latestVersion&&(!local||isOlder(local,latestVersion)));
-  device.title=local?'脚本 v'+local:'旧版脚本未上报版本，请在这台 Mac 上升级一次';
-  if(latestVersion)device.title+=' · 最新 v'+latestVersion;
-  let badge=device.querySelector('.updateNote');
-  if(!failed&&!pending){badge?.remove();return}
-  if(!badge){badge=el('span','updateNote');device.append(badge)}
-  badge.textContent=failed?'更新失败':'待更新';
-}
-async function checkRelease(){
-  if(Date.now()-releaseChecked<15*60*1000)return;
-  releaseChecked=Date.now();
+async function checkReports(){
+  const badges=board.querySelectorAll('.online .presence[data-version]');
+  if(!badges.length)return;
+  const newest=Math.max(...Array.from(badges,b=>Number(b.dataset.reportedAt)));
+  if(release&&newest<=release.checkedThrough){
+    badges.forEach(showMismatch);
+    return;
+  }
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),5000);
   try{
     const res=await fetch('https://api.github.com/repos/zch66883/quota-board/releases/latest',
-                          {credentials:'omit',signal:ctrl.signal});
+                          {credentials:'omit',cache:'no-cache',signal:ctrl.signal});
     if(!res.ok)return;
-    const release=await res.json();
-    if(release.draft||release.prerelease||!release.tag_name?.startsWith('v'))return;
-    latestVersion=stableVersion(release.tag_name.slice(1));
-    board.querySelectorAll('.device').forEach(showVersion);
-  }catch{ /* Release availability must not block the quota table. */ }
+    const data=await res.json();
+    const publishedAt=Date.parse(data.published_at)/1000;
+    if(data.draft||data.prerelease||!Number.isFinite(publishedAt)||!/^v\d+\.\d+\.\d+$/.test(data.tag_name))return;
+    release={version:data.tag_name.slice(1),publishedAt,checkedThrough:newest};
+    badges.forEach(showMismatch);
+  }catch{ /* Missing release data must not block quota reporting. */ }
   finally{clearTimeout(timer)}
 }
 function display(rows){
@@ -333,11 +328,13 @@ function display(rows){
         device.rowSpan=status.rowSpan=windows.length;
         const name=el('div','device');
         name.append(document.querySelector('#monitor').content.cloneNode(true),el('span','device-name',data.name));
-        name.dataset.version=stableVersion(data.version);
-        name.dataset.updateStatus=['failed','pending'].includes(data.updateStatus)?data.updateStatus:'ok';
-        showVersion(name);
         device.append(name);
-        status.append(el('span','presence'));
+        const badge=el('span','presence');
+        if(typeof data.version==='string'&&/^\d+\.\d+\.\d+$/.test(data.version)){
+          badge.dataset.version=data.version;
+          badge.dataset.reportedAt=data.reportedAt;
+        }
+        status.append(badge);
         tr.append(device,status);
       }
       appendWindow(tr,w);
@@ -360,13 +357,13 @@ function display(rows){
     sections.push(block);
   }
   board.replaceChildren(...sections);
+  checkReports();
   updateTimers();
   statusBox.hidden=!!sections.length;if(!sections.length)statusBox.textContent='暂无设备上报';
 }
 let checked=0;
 async function load(){
   if(refresh.disabled)return;
-  checkRelease();
   refresh.disabled=true;notice.hidden=true;board.setAttribute('aria-busy','true');
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),16000);
   try{
