@@ -212,3 +212,16 @@ else:
             fcntl.flock(lock, fcntl.LOCK_EX)
             self.assertEqual(up.main(),0)
             run.assert_not_called()
+
+    def test_one_delayed_retry_only_after_a_failed_task(self):
+        for first,second in [(0,None),(up.TEMPFAIL,0),(1,up.TEMPFAIL),(OSError(),1)]:
+            with self.subTest(first=first), patch.object(up,'ROOT',self.root), \
+                    patch.object(up,'run',side_effect=[first,second]) as run, \
+                    patch.object(up,'time') as clock,patch.object(os,'umask'):
+                self.assertEqual(up.main(),0 if first==0 else second)
+                if first==0:
+                    clock.sleep.assert_not_called()
+                    run.assert_called_once_with(self.root)
+                else:
+                    clock.sleep.assert_called_once_with(1800)
+                    self.assertEqual(run.call_count,2)

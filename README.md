@@ -22,6 +22,10 @@
 
 **正常重启不用发提示词。** 登录原来的 macOS 用户后，系统会自动启动检查，此后每小时检查一次。无需打开 ChatGPT 或恢复旧对话。关机、睡眠或尚未登录时无法保证按时上报。
 
+**失败后补跑一次。** 从 v1.2.0 起，如果整轮任务失败（如采集失败或上报失败），原进程会休眠 30 分钟，再完整执行一次。补跑失败后等下一个正常任务，不连续重试。仅检查新版失败但上报成功时不补跑。正常任务仍为每小时一次，离线阈值仍为 2 小时。
+
+补跑逻辑位于 `updater.py`。旧设备（包括已安装 v1.1.0 更新程序的设备）需执行一次「旧设备更新」才能启用补跑。
+
 ## 工作原理
 
 [采集脚本](./scripts/collector.py)通过本机 Codex 的 `account/rateLimits/read` 读取当前 ChatGPT 账号的 **Codex 额度**。[上报脚本](./scripts/monitor.py)用 GitHub CLI 更新这台 Mac 固定的一条 [Issue](https://github.com/zch66883/quota-board/issues?q=is%3Aissue+is%3Aopen+label%3Aquota)。GitHub 账号负责写入，设备绑定保存在本机的 `public.json`。换 GitHub 账号后，新账号也需要仓库写权限，继续使用原 Issue。

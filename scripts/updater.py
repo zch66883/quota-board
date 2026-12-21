@@ -1,4 +1,4 @@
-"""One release check and one quota sync per launch. Installed outside the payload."""
+"""Run the hourly check and sync, with one delayed retry if the task fails."""
 import fcntl
 import json
 import os
@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
@@ -167,6 +168,13 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 0
+        try:
+            if run(ROOT) == 0:
+                return 0
+        except Exception as err:
+            print('Quota task failed:', type(err).__name__, file=sys.stderr)
+        # Keep the same lock and launchd schedule. Never retry the retry.
+        time.sleep(30 * 60)
         return run(ROOT)
 
 
