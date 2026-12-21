@@ -12,7 +12,10 @@ from zoneinfo import ZoneInfo
 from collector import codex_command, read_limits
 
 CN = ZoneInfo('Asia/Shanghai')
-BASE = Path(__file__).resolve().parent
+SOURCE = Path(__file__).resolve().parent
+BASE = Path(os.environ.get('QUOTA_ROOT', SOURCE))
+VERSION = (SOURCE.parent if SOURCE.name == 'scripts' else SOURCE).joinpath('VERSION').read_text().strip()
+UPDATE_STATUS = os.environ.get('QUOTA_UPDATE_STATUS', 'ok')
 
 def computer_name():
     raw = subprocess.check_output(['/usr/sbin/scutil', '--get', 'ComputerName'],
@@ -70,7 +73,7 @@ def card_text(cards):
     return f'重置卡 {count} 张 ｜ {expiry}'
 
 def public_data(name, windows, plan, resetCards=None):
-    data = {'name': name, 'windows': windows}
+    data = {'name': name, 'windows': windows, 'version': VERSION, 'updateStatus': UPDATE_STATUS}
     if plan in ('pro','plus','free'):
         data['plan'] = plan
     if resetCards is not None:
@@ -109,7 +112,7 @@ def main():
     now = datetime.now(timezone.utc)
     action, url = publish(public_data(name, **limits), BASE)
     print(action, url)
-    write_json(BASE/'status.json', {'ok':True,'checked':now.isoformat(),'action':action,
+    write_json(BASE/'status.json', {'ok':True,'version':VERSION,'updateStatus':UPDATE_STATUS,'checked':now.isoformat(),'action':action,
                                     'url':url,'title':title})
 
 if __name__=='__main__':
@@ -118,6 +121,8 @@ if __name__=='__main__':
     except Exception as err:
         message=str(err) if type(err) is RuntimeError else type(err).__name__
         if '--sync' in sys.argv:
-            write_json(BASE/'status.json',{'ok':False,'checked':datetime.now(timezone.utc).isoformat(),'error':message})
+            write_json(BASE/'status.json',{'ok':False,'version':VERSION,'updateStatus':UPDATE_STATUS,'checked':datetime.now(timezone.utc).isoformat(),'error':message})
         print(message,file=sys.stderr)
-        sys.exit(1)
+        # Keep transient service and login errors separate from broken releases.
+        transient = isinstance(err, (RuntimeError, OSError, subprocess.SubprocessError))
+        sys.exit(75 if transient else 1)

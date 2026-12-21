@@ -2,7 +2,7 @@
 
 把对应的一句话发给**目标 Mac 上能操作终端的 ChatGPT 或 Codex**。可以开新对话，无需找回上次部署的聊天。
 
-**旧设备更新** · 今后升级也用这句
+**旧设备更新** · 每台旧 Mac 升级一次，以后每次上报时自动检查正式版
 
 ```text
 请按 https://github.com/zch66883/quota-board#readme 更新本机到最新版，沿用原 Issue 并验证。
@@ -28,7 +28,12 @@
 
 [看板](https://zch66883.github.io/quota-board/)打开时读取 Issue，可见时每 5 分钟刷新数据，连续 2 小时未上报标为离线。刷新时间和重置卡最近到期时间按北京时间显示，倒计时按分钟更新。只读取重置卡信息，不使用卡片。
 
-**只改看板时刷新网页即可。** 采集脚本和定时任务不会随 GitHub 推送自动升级。它们有变化时，在每台已部署的 Mac 上发送「旧设备更新」提示词。
+**只改看板时刷新网页即可。** 从 v1.1.0 起，[更新程序](./scripts/updater.py)随原有的每小时任务运行，先查询 [最新正式版](https://github.com/zch66883/quota-board/releases/latest)，再采集并上报。普通推送、草稿、预发布和旧版本都不触发自动升级。每轮结束后进程退出。
+
+- 正常时不显示版本标记，悬停设备名可查看版本。旧脚本没有版本号，显示「待更新」时需在对应 Mac 上完成一次升级。已安装更新程序的设备会在下次运行时尝试升级。
+- 「更新失败」表示设备仍使用旧版。下载中断会重试，程序错误或版本不符会跳过该故障版本，等待更高版本。网络或登录问题不会触发版本回退。
+- 自动更新只替换 `collector.py`、`monitor.py` 和 `VERSION`。下载目录用完清理，最多保留 `current` 和一份 `backup`。更新程序自身、定时任务或系统依赖有变化时，按发布说明在本机执行「旧设备更新」。
+- **信任范围**：设备从固定仓库获取正式版，检查压缩包、版本和脚本语法，暂未启用独立发布签名。有发布权限的人可以向已接入的 Mac 下发代码，请仅向可信账号授予写权限。
 
 ## 开始前先识别本机
 
@@ -76,12 +81,15 @@ if [ -x "$root/gh" ]; then gh_bin="$root/gh"; fi
 
 ### 取最新版
 
-新接入、升级或需要修复任务时执行。每次直接取当前 `main`，无需保留上次的源码目录。若获取失败，先解决网络或 Git 问题。
+新接入、升级或需要修复任务时执行。只获取最新正式版对应的标签，无需保留上次的源码目录。若获取失败，先解决网络或 Git 问题。
 
 ```bash
 src="$(mktemp -d)" &&
-git clone --depth 1 --branch main https://github.com/zch66883/quota-board.git "$src" &&
+tag="$("$gh_bin" api --hostname github.com repos/zch66883/quota-board/releases/latest --jq .tag_name)" &&
+printf '%s\n' "$tag" | grep -Eq '^v[0-9]+[.][0-9]+[.][0-9]+$' &&
+git clone --depth 1 --branch "$tag" https://github.com/zch66883/quota-board.git "$src" &&
 cd "$src" &&
+test "$tag" = "v$(cat VERSION)" &&
 git rev-parse --short HEAD
 ```
 
@@ -93,11 +101,11 @@ git rev-parse --short HEAD
 python3 -B scripts/setup_mac.py update
 ```
 
-[安装脚本](./scripts/setup_mac.py)会替换本机的 `collector.py` 和 `monitor.py`，立即尝试同步，保留原 Issue 编号和原定时任务。**旧任务如果仍是每 5 分钟一次，单跑 `update` 不会改成每小时。** 继续执行下方「验证」，必要时按「修复定时任务」处理。
+[安装脚本](./scripts/setup_mac.py)保留原 Issue 编号、`public.json` 和 `gh`，将原 LaunchAgent 切换为启动 `updater.py`，统一为每小时一次。任务加载时先运行一次。继续执行下方「验证」。若提示正在同步，等本轮完成后再试。
 
 ## 新设备接入
 
-本仓库的公开 Issue 会包含设备名、套餐、额度窗口、剩余百分比、刷新时间、可用重置卡张数、最近到期时间和上报时间，以接口实际返回为准。上报内容不含登录凭据和卡片编号。
+本仓库的公开 Issue 会包含设备名、套餐、额度窗口、剩余百分比、刷新时间、可用重置卡张数、最近到期时间、脚本版本、更新状态和上报时间，以接口实际返回为准。上报内容不含登录凭据和卡片编号。
 
 1. 完成上面的检查并[取最新版](#取最新版)。先在本机预览，不会上传。
 
@@ -120,11 +128,12 @@ python3 -B scripts/setup_mac.py update
 ```bash
 plutil -p "$plist"
 launchctl print "$job" | grep -E 'state =|last exit code|run interval|properties ='
+cat "$root/current/VERSION"
 cat "$root/status.json"
 ```
 
-- 确认 `RunAtLoad` 为 `true`、`StartInterval` 为 `3600`，已加载任务显示 `run interval = 3600 seconds`。检查结束后显示 `not running` 属于正常待命。
-- 等本次检查完成，核对 `checked` 是本次检查时间、`ok` 为 `true`、`url` 对应原 Issue 或首次注册的 Issue。`updated` 表示已写入。短时间内数据未变时，`local` 表示跳过重复写入。
+- 确认 `ProgramArguments` 指向 `$root/updater.py`，`RunAtLoad` 为 `true`、`StartInterval` 为 `3600`，已加载任务显示 `run interval = 3600 seconds`。检查结束后显示 `not running` 属于正常待命。
+- 等本次检查完成，核对 `version` 与 `current/VERSION` 一致、`updateStatus` 为 `ok`、`checked` 是本次检查时间、`ok` 为 `true`、`url` 对应原 Issue 或首次注册的 Issue。`updated` 表示已写入。短时间内数据未变时，`local` 表示跳过重复写入。
 - 打开 [看板](https://zch66883.github.io/quota-board/) 点「刷新」，确认本机在线、额度与本机读数相符。重置卡「未上报」表示缺少该字段，不等于 0 张。先确认脚本已更新，再检查 Codex 是否返回卡片数据。
 - 向使用者简短回复验证结果、Issue 链接和任务间隔。若未通过，说明具体失败步骤。
 
@@ -144,24 +153,43 @@ cat "$root/status.json"
 | --- | --- |
 | 缺少 `plist` 文件且任务未加载 | 执行 `python3 -B scripts/setup_mac.py start`。 |
 | 文件正确但任务未加载 | 执行 `launchctl bootstrap "$domain" "$plist"`。 |
-| 仍是 300 秒、没有登录自启或程序路径失效 | 按下方命令重新生成并加载当前版本的任务。 |
+| 仍指向 monitor.py、间隔不对、没有登录自启或程序路径失效 | 按「旧设备更新」重新安装并加载任务。 |
 
-先生成并校验新配置，备份旧文件。确认是本项目的任务后再重新加载。
+修复后重新执行「验证」。无需额外创建 ChatGPT 定时任务。
 
-```bash
-python3 -B scripts/setup_mac.py test-plist > "$src/new.plist" &&
-plutil -lint "$src/new.plist" &&
-cp "$plist" "$src/previous.plist"
+## 发布正式版
+
+日常只改看板或说明文档时直接推送，无需发版。设备端脚本测试通过后，维护者可发出这句指令：
+
+```text
+请按 quota-board 的 README 测试并发布新的设备端正式版，验证 GitHub Release 和下载包。
 ```
 
-上一步成功后，重新加载任务。
+1. 更新根目录的 `VERSION`，例如 `1.1.1`。修复递增末位，兼容的新功能递增中间位。新版本必须能从旧版直接升级。不要复用已发布的标签，修复故障请发更高版本。
+2. 在 macOS 仓库根目录运行测试，确认通过后提交并推送到 `main`。测试使用隔离目录和模拟接口，不会向真实 Issue 写入数据。
+3. 在已登录且有发布权限的终端执行下方命令，核对输出的最新标签。也可以在 GitHub Releases 页面选择相同的提交，创建对应标签并发布正式版。
 
 ```bash
-if launchctl print "$job" >/dev/null 2>&1; then
-  launchctl bootout "$job"
-fi &&
-cp "$src/new.plist" "$plist" &&
-launchctl bootstrap "$domain" "$plist"
+python3 -B -m unittest discover -s tests -v &&
+test -z "$(git status --porcelain)" &&
+git fetch origin main &&
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" &&
+tag="v$(cat VERSION)" &&
+gh release create "$tag" --repo zch66883/quota-board --target "$(git rev-parse HEAD)" --title "$tag" --generate-notes --latest &&
+gh api repos/zch66883/quota-board/releases/latest --jq .tag_name
 ```
 
-最后重新执行「验证」。若新配置未能加载，可将 `$src/previous.plist` 复制回 `$plist` 并重新加载。无需额外创建 ChatGPT 定时任务。
+发布后在仓库根目录验证真实下载包，确认与发布提交一致。只下载和校验，不安装、不上报。
+
+```bash
+python3 -B - <<'CHECK'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from scripts import updater
+with TemporaryDirectory() as tmp:
+    updater.download(Path('VERSION').read_text().strip(), Path(tmp))
+    for name in updater.FILES:
+        assert (Path(tmp)/Path(name).name).read_bytes() == Path(name).read_bytes()
+print('发布包验证通过')
+CHECK
+```

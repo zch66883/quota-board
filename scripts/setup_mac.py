@@ -1,15 +1,16 @@
 """Prepare or start one macOS LaunchAgent for a confirmed GitHub account."""
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
 import plistlib
-import re
 import time
 import shutil
 import subprocess
 import sys
-from monitor import api, write_json, computer_name, public_data
+import updater
+from monitor import VERSION, api, write_json, computer_name, public_data
 from collector import codex_command, read_limits
 
 LABEL='local.chatgpt.quota-monitor'
@@ -25,14 +26,14 @@ def agent(root):
         sys.exit('Codex CLI not found. Check CODEX_BIN.')
     codex = os.path.abspath(codex)
     search_path = os.path.dirname(codex) + ':/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin'
-    return {'Label':LABEL,'ProgramArguments':[sys.executable,'-B',str(root/'monitor.py'),'--sync'],
+    return {'Label':LABEL,'ProgramArguments':[sys.executable,'-B',str(root/'updater.py')],
             'WorkingDirectory':str(root),'RunAtLoad':True,'StartInterval':3600,
             'ProcessType':'Background','LimitLoadToSessionType':'Aqua','ExitTimeOut':12,
             'EnvironmentVariables':{'PATH':search_path,'CODEX_BIN':codex,
                                     'LANG':'en_US.UTF-8','GH_PROMPT_DISABLED':'1','GH_NO_UPDATE_NOTIFIER':'1'}}
 
 def install(repo, user, gh):
-    if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+',repo) or not gh or not user:
+    if repo != updater.REPO or not gh or not user:
         sys.exit('Specify --repo owner/repo and --login USER. Install gh or supply --gh /path/to/gh.')
     if api(gh,'user')['login'].casefold()!=user.casefold():
         sys.exit('Wrong GitHub account')
@@ -44,8 +45,7 @@ def install(repo, user, gh):
     if PLIST.exists() or ROOT.exists():
         sys.exit('Monitor is already staged. No files changed.')
     ROOT.mkdir(mode=0o700,parents=True)
-    for f in ['monitor.py','collector.py']:
-        shutil.copyfile(SRC/f,ROOT/f)
+    stage_files()
     shutil.copy2(gh,ROOT/'gh')
     write_json(ROOT/'public.json',{'repo':repo,'login':user})
     print('Local files prepared. Run register once to publish this device.')
@@ -70,28 +70,78 @@ def register():
     write_json(path,board)
     print(item['html_url'])
 
+def stage_files():
+    stage = ROOT/'staging'
+    stage.mkdir(mode=0o700)
+    for name in updater.FILES:
+        shutil.copyfile(SRC.parent/name, stage/Path(name).name)
+    updater.validate(stage, VERSION)
+    temp = ROOT/'updater.py.new'
+    shutil.copyfile(SRC/'updater.py', temp)
+    temp.replace(ROOT/'updater.py')
+    updater.activate(ROOT)
+    (ROOT/'rejected-version').unlink(missing_ok=True)
+
+
+def reload_agent():
+    """Switch a registered Mac from monitor.py to updater.py, preserving its binding."""
+    config = agent(ROOT)
+    previous = PLIST.read_bytes() if PLIST.exists() else None
+    if previous is not None:
+        old = plistlib.loads(previous)
+        if old.get('Label') != LABEL or not set(old.get('ProgramArguments', [])) & {
+                str(ROOT/'monitor.py'), str(ROOT/'updater.py')}:
+            sys.exit('Existing LaunchAgent belongs to another installation.')
+    PLIST.parent.mkdir(parents=True, exist_ok=True)
+    temp = PLIST.with_suffix('.new')
+    temp.write_bytes(plistlib.dumps(config))
+    job = UID+'/'+LABEL
+    loaded = subprocess.run(['/bin/launchctl','print',job],capture_output=True).returncode == 0
+    if loaded:
+        subprocess.run(['/bin/launchctl','bootout',job],check=True)
+    try:
+        temp.replace(PLIST)
+        subprocess.run(['/bin/launchctl','bootstrap',UID,str(PLIST)],check=True)
+    except Exception:
+        if previous is None:
+            PLIST.unlink(missing_ok=True)
+        else:
+            PLIST.write_bytes(previous)
+            if loaded:
+                subprocess.run(['/bin/launchctl','bootstrap',UID,str(PLIST)],check=True)
+        raise
+
+
 def update():
-    """Upgrade the existing agent without registering another issue."""
+    """One-time migration or explicit repair. Never register a second Issue."""
     path = ROOT/'public.json'
-    if not path.is_file() or not json.loads(path.read_text()).get('issue'):
+    if not path.is_file():
         sys.exit('No registered device found.')
+    board = json.loads(path.read_text())
+    if board.get('repo') != updater.REPO or not board.get('issue'):
+        sys.exit('Unexpected repo or missing Issue.')
+    with (ROOT/'monitor.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit('A sync is running. Retry once it finishes.')
+        updater.recover(ROOT)
+        if (ROOT/'current').exists() and updater.version(updater.installed(ROOT/'current')) > updater.version(VERSION):
+            sys.exit('Refusing to downgrade the installed scripts.')
+        stage_files()
+    reload_agent()
+    # Legacy files are no longer referenced after launchd has accepted the new job.
     for name in ('collector.py', 'monitor.py'):
-        temp = ROOT/(name+'.new')
-        shutil.copyfile(SRC/name, temp)
-        temp.replace(ROOT/name)
-    subprocess.run([sys.executable,'-B',str(ROOT/'monitor.py'),'--sync'],check=True)
+        (ROOT/name).unlink(missing_ok=True)
+    print('LaunchAgent loaded. Check status.json for the first report.')
+
 
 def start():
     if PLIST.exists():
         sys.exit('Existing launch agent. No files changed.')
     if not (ROOT/'public.json').is_file() or not json.loads((ROOT/'public.json').read_text()).get('issue'):
         sys.exit('Register this device first.')
-    config = agent(ROOT)
-    PLIST.parent.mkdir(parents=True,exist_ok=True)
-    with PLIST.open('xb') as fp:
-        plistlib.dump(config,fp)
-    subprocess.run(['/usr/bin/plutil','-lint',str(PLIST)],check=True)
-    subprocess.run(['/bin/launchctl','bootstrap',UID,str(PLIST)],check=True)
+    reload_agent()
 
 if __name__=='__main__':
     os.umask(0o077)
