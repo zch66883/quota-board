@@ -9,6 +9,7 @@ import time
 import shutil
 import subprocess
 import sys
+import launcher
 import updater
 from monitor import VERSION, api, write_json, computer_name, public_data
 from collector import codex_command, read_limits
@@ -26,7 +27,7 @@ def agent(root):
         sys.exit('Codex CLI not found. Check CODEX_BIN.')
     codex = os.path.abspath(codex)
     search_path = os.path.dirname(codex) + ':/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin'
-    return {'Label':LABEL,'ProgramArguments':[sys.executable,'-B',str(root/'updater.py')],
+    return {'Label':LABEL,'ProgramArguments':[sys.executable,'-B',str(root/'launcher.py')],
             'WorkingDirectory':str(root),'RunAtLoad':True,'StartInterval':3600,
             'ProcessType':'Background','LimitLoadToSessionType':'Aqua','ExitTimeOut':12,
             'EnvironmentVariables':{'PATH':search_path,'CODEX_BIN':codex,
@@ -76,21 +77,24 @@ def stage_files():
     for name in updater.FILES:
         shutil.copyfile(SRC.parent/name, stage/Path(name).name)
     updater.validate(stage, VERSION)
-    temp = ROOT/'updater.py.new'
-    shutil.copyfile(SRC/'updater.py', temp)
-    temp.replace(ROOT/'updater.py')
+    # Include the previous standalone updater in the first rollback copy.
+    if (ROOT/'current').is_dir() and not (ROOT/'current/updater.py').exists() and (ROOT/'updater.py').is_file():
+        shutil.copyfile(ROOT/'updater.py', ROOT/'current/updater.py')
+    temp = ROOT/'launcher.py.new'
+    shutil.copyfile(SRC/'launcher.py', temp)
+    temp.replace(ROOT/'launcher.py')
     updater.activate(ROOT)
     (ROOT/'rejected-version').unlink(missing_ok=True)
 
 
 def reload_agent():
-    """Switch a registered Mac from monitor.py to updater.py, preserving its binding."""
+    """Reload this installation while preserving its binding."""
     config = agent(ROOT)
     previous = PLIST.read_bytes() if PLIST.exists() else None
     if previous is not None:
         old = plistlib.loads(previous)
         if old.get('Label') != LABEL or not set(old.get('ProgramArguments', [])) & {
-                str(ROOT/'monitor.py'), str(ROOT/'updater.py')}:
+                str(ROOT/'monitor.py'), str(ROOT/'updater.py'), str(ROOT/'launcher.py')}:
             sys.exit('Existing LaunchAgent belongs to another installation.')
     PLIST.parent.mkdir(parents=True, exist_ok=True)
     temp = PLIST.with_suffix('.new')
@@ -125,13 +129,13 @@ def update():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             sys.exit('A sync is running. Retry once it finishes.')
-        updater.recover(ROOT)
+        launcher.recover(ROOT)
         if (ROOT/'current').exists() and updater.version(updater.installed(ROOT/'current')) > updater.version(VERSION):
             sys.exit('Refusing to downgrade the installed scripts.')
         stage_files()
     reload_agent()
     # Legacy files are no longer referenced after launchd has accepted the new job.
-    for name in ('collector.py', 'monitor.py'):
+    for name in ('collector.py', 'monitor.py', 'updater.py'):
         (ROOT/name).unlink(missing_ok=True)
     print('LaunchAgent loaded. Check status.json for the first report.')
 

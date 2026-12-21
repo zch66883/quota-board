@@ -1,17 +1,16 @@
 """Manage installed releases and launch the monitor."""
-import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
 import zipfile
 
-ROOT = Path(__file__).resolve().parent
 REPO = 'zch66883/quota-board'
-FILES = ('VERSION', 'scripts/collector.py', 'scripts/monitor.py')
+FILES = ('VERSION', 'scripts/collector.py', 'scripts/monitor.py', 'scripts/updater.py')
 TEMPFAIL = 75  # GitHub, Codex or a local prerequisite is unavailable. Retry later.
 
 
@@ -41,7 +40,7 @@ def latest(root):
 
 
 def download(target, stage):
-    # Read only the three named files. Never extract paths supplied by an archive.
+    # Read only the listed files. Never extract paths supplied by an archive.
     version(target)
     archive = stage / 'source.zip'
     subprocess.run(['/usr/bin/curl', '-q', '-fsSL', '--proto', '=https', '--max-time', '25',
@@ -66,7 +65,7 @@ def validate(path, target):
     version(target)
     if installed(path) != target:
         raise ValueError('VERSION differs from release tag')
-    for name in ('collector.py', 'monitor.py'):
+    for name in ('collector.py', 'monitor.py', 'updater.py'):
         source = (path / name).read_bytes()
         if not source.strip():
             raise ValueError('Empty release file')
@@ -84,34 +83,44 @@ def sync(root, payload, status):
         return TEMPFAIL
 
 
-def activate(root):
+def activate(root, reuse_updater=False):
     # Both renames stay on the same filesystem. Recover a missing current on next launch.
     current, backup = root / 'current', root / 'backup'
     if current.exists():
         if backup.exists():
             shutil.rmtree(backup)
         current.rename(backup)
+    stage = root / 'staging'
     try:
-        (root / 'staging').rename(current)
+        if reuse_updater:
+            # Keep the original file active and the identical downloaded copy as an independent backup.
+            os.link(backup / 'updater.py', stage / 'reuse')
+            (stage / 'updater.py').replace(backup / 'updater.py')
+            (stage / 'reuse').replace(stage / 'updater.py')
+        stage.rename(current)
     except OSError:
         if backup.exists():
             backup.rename(current)
         raise
 
 
-def recover(root):
-    if not (root / 'current').exists() and (root / 'backup').exists():
-        (root / 'backup').rename(root / 'current')
-    if (root / 'staging').exists():
-        shutil.rmtree(root / 'staging', ignore_errors=True)
-
-
 def try_release(root, target):
     stage = root / 'staging'
     stage.mkdir(mode=0o700)
     download(target, stage)
+    candidate = stage / 'updater.py'
+    unchanged = candidate.read_bytes() == (root / 'current' / 'updater.py').read_bytes()
+    trial = sync
+    if not unchanged:
+        try:
+            module = runpy.run_path(str(candidate))
+            if not callable(module.get('run')) or not callable(module.get('sync')):
+                raise ValueError('Missing updater entry point')
+            trial = module['sync']
+        except (Exception, SystemExit) as err:
+            raise ValueError('Updater failed to load') from err
     # A successful trial is the actual report. Do not query Codex twice.
-    code = sync(root, stage, 'ok')
+    code = trial(root, stage, 'ok')
     if code == TEMPFAIL:
         return False
     if code != 0:
@@ -119,14 +128,13 @@ def try_release(root, target):
     report = json.loads((root / 'status.json').read_text())
     if not report.get('ok') or report.get('version') != target:
         raise ValueError('Trial did not report the expected version')
-    activate(root)
+    activate(root, reuse_updater=unchanged)
     return True
 
 
 def run(root):
-    current, backup = root / 'current', root / 'backup'
+    current = root / 'current'
     rejected = root / 'rejected-version'
-    recover(root)
     status = 'failed' if rejected.exists() else 'ok'
     target = None
     try:
@@ -150,27 +158,4 @@ def run(root):
         if (root / 'staging').exists():
             shutil.rmtree(root / 'staging', ignore_errors=True)
 
-    code = sync(root, current, status)
-    if code in (0, TEMPFAIL) or not backup.exists():
-        return code
-    # Recover from faults that only appear on a later run, not service outages.
-    if sync(root, backup, 'failed') != 0:
-        return code
-    rejected.write_text(installed(current))
-    current.rename(root / 'staging')
-    recover(root)
-    return 0
-
-
-def main():
-    os.umask(0o077)
-    with (ROOT / 'monitor.lock').open('a') as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return 0
-        return run(ROOT)
-
-
-if __name__ == '__main__':
-    sys.exit(main())
+    return sync(root, current, status)

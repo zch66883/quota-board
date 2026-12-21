@@ -13,6 +13,7 @@ import zipfile
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO/'scripts'))
+import launcher
 import monitor
 import setup_mac as setup
 import updater as up
@@ -125,7 +126,7 @@ else:
         with patch.object(up,'download',self.download):
             self.assertEqual(up.run(self.root),0)
             (self.current/'monitor.py').write_text('raise SystemExit(1)')
-            self.assertEqual(up.run(self.root),0)
+            self.assertEqual(launcher.launch(self.root),0)
         self.assertEqual(up.installed(self.current),'1.0.0')
         self.assertEqual(self.report()['updateStatus'],'failed')
         self.assertEqual((self.root/'rejected-version').read_text(),'1.1.0')
@@ -133,6 +134,7 @@ else:
     def test_interrupted_swap_and_download_failure(self):
         self.current.rename(self.root/'backup')
         (self.root/'staging').mkdir()
+        launcher.recover(self.root)
         with patch.object(up,'download',side_effect=OSError):
             self.assertEqual(up.run(self.root),0)
         self.assertEqual(up.installed(self.current),'1.0.0')
@@ -145,12 +147,12 @@ else:
         def archive(version,code):
             with zipfile.ZipFile(stage/'source.zip','w') as z:
                 for name,value in [('VERSION',version),('scripts/monitor.py',code),
-                                   ('scripts/collector.py','pass'),('../public.json','bad')]:
+                                   ('scripts/collector.py','pass'),('scripts/updater.py','pass'),('../public.json','bad')]:
                     z.writestr('quota-board-1.1.0/'+name,value)
         with patch.object(subprocess,'run'):
             archive('1.1.0','pass')
             up.download('1.1.0',stage)
-            self.assertEqual(sorted(p.name for p in stage.iterdir()),['VERSION','collector.py','monitor.py'])
+            self.assertEqual(sorted(p.name for p in stage.iterdir()),['VERSION','collector.py','monitor.py','updater.py'])
             archive('1.2.0','pass')
             with self.assertRaises(ValueError):
                 up.download('1.1.0',stage)
@@ -171,7 +173,7 @@ else:
         self.assertEqual((self.root/'public.json').read_bytes(),before)
         self.assertEqual(up.installed(self.current),setup.VERSION)
         config=plistlib.loads(plist.read_bytes())
-        self.assertEqual(config['ProgramArguments'][-1],str(self.root/'updater.py'))
+        self.assertEqual(config['ProgramArguments'][-1],str(self.root/'launcher.py'))
         self.assertEqual(config['StartInterval'],3600)
         self.assertTrue(config['RunAtLoad'])
         self.assertEqual([c.args[0][1] for c in launch.call_args_list],['print','bootout','bootstrap'])
@@ -193,7 +195,8 @@ else:
         self.assertEqual(binding['issue'],7)
         self.assertEqual(binding['published']['version'],setup.VERSION)
         self.assertEqual(up.installed(root/'current'),setup.VERSION)
-        self.assertTrue((root/'updater.py').exists())
+        self.assertTrue((root/'launcher.py').exists())
+        self.assertTrue((root/'current/updater.py').exists())
 
     def test_launch_failure_restores_old_job(self):
         plist=self.root/'agent.plist'
@@ -208,10 +211,10 @@ else:
 
     def test_overlapping_invocations_skip_second_run(self):
         import fcntl
-        with (self.root/'monitor.lock').open('a') as lock, patch.object(up,'ROOT',self.root), \
-                patch.object(up,'run') as run,patch.object(os,'umask'):
+        with (self.root/'monitor.lock').open('a') as lock, patch.object(launcher,'ROOT',self.root), \
+                patch.object(launcher,'launch') as run,patch.object(os,'umask'):
             fcntl.flock(lock, fcntl.LOCK_EX)
-            self.assertEqual(up.main(),0)
+            self.assertEqual(launcher.main(),0)
             run.assert_not_called()
 
     def test_monitor_retries_only_the_active_sync_once(self):
@@ -233,11 +236,45 @@ else:
 
     def test_launcher_starts_monitor_once_and_allows_delayed_retry(self):
         self.release('1.0.0')
-        with patch.object(up,'ROOT',self.root), patch.object(os,'umask'), \
-                patch.object(up,'latest',return_value='1.0.0') as latest, \
+        with patch.object(up,'latest',return_value='1.0.0') as latest, \
                 patch.object(subprocess,'run',return_value=subprocess.CompletedProcess([],75)) as launch:
-            self.assertEqual(up.main(),75)
+            self.assertEqual(up.run(self.root),75)
             latest.assert_called_once_with(self.root)
             launch.assert_called_once()
             self.assertEqual(launch.call_args.kwargs['env']['QUOTA_SLOT'],'current')
             self.assertGreater(launch.call_args.kwargs['timeout'],1800 + 2 * 110)
+
+    def test_ordinary_release_keeps_updater(self):
+        inode = (self.current/'updater.py').stat().st_ino
+        with patch.object(up,'download',self.download):
+            self.assertEqual(up.run(self.root),0)
+        self.assertEqual((self.current/'updater.py').stat().st_ino,inode)
+        self.assertFalse((self.current/'updater.py').samefile(self.root/'backup/updater.py'))
+        self.assertEqual(up.installed(self.current),'1.1.0')
+
+    def test_changed_updater_runs_next_time_and_can_roll_back(self):
+        def changed(target,stage):
+            self.download(target,stage)
+            with (stage/'updater.py').open('a') as f:
+                f.write("\noriginal=run\ndef run(root):\n    (root/'changed').touch()\n    return original(root)\n")
+        with patch.object(up,'download',changed):
+            self.assertEqual(up.run(self.root),0)
+        self.assertFalse((self.root/'changed').exists())
+        self.assertEqual(launcher.launch(self.root),0)
+        self.assertTrue((self.root/'changed').exists())
+        (self.current/'updater.py').write_text("raise RuntimeError('failed to start')")
+        self.assertEqual(launcher.launch(self.root),0)
+        self.assertEqual(up.installed(self.current),'1.0.0')
+        self.assertEqual(self.report()['updateStatus'],'failed')
+        self.assertEqual((self.root/'rejected-version').read_text(),'1.1.0')
+        self.assertEqual(launcher.launch(self.root),0)
+
+    def test_invalid_updater_cannot_replace_the_current_one(self):
+        def broken(target,stage):
+            self.download(target,stage)
+            (stage/'updater.py').write_text('raise SystemExit(1)')
+        with patch.object(up,'download',broken):
+            self.assertEqual(up.run(self.root),0)
+        self.assertEqual(up.installed(self.current),'1.0.0')
+        self.assertEqual(self.report()['updateStatus'],'failed')
+        self.assertFalse((self.root/'staging').exists())

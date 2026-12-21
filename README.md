@@ -14,7 +14,7 @@
 ### 更新旧设备
 
 ```text
-请按 https://github.com/zch66883/quota-board#部署和维护 把这台 Mac 的启动器和脚本更新到最新正式版。
+请按 https://github.com/zch66883/quota-board#部署和维护 把这台 Mac 的监控程序更新到最新正式版。
 沿用原 Issue，验证版本、定时任务和上报结果。
 ```
 
@@ -32,7 +32,7 @@
 每台 Mac 读取当前 Codex 账号的额度，通过 GitHub 账号更新该设备绑定的[公开 Issue](https://github.com/zch66883/quota-board/issues?q=is%3Aissue+is%3Aopen+label%3Aquota)。[看板](https://zch66883.github.io/quota-board/)打开时读取这些 Issue，页面可见时每 5 分钟刷新一次。
 
 - **运行**　登录后自动执行一次，此后每小时执行一次。采集或上报失败时，30 分钟后重新采集并补报一次。关机、睡眠或未登录时可能错过上报。
-- **更新**　每小时上报前先检查 [GitHub 正式版](https://github.com/zch66883/quota-board/releases/latest)。发现更高版本就试运行，成功后切换并保留一份备份，失败时继续使用原版。
+- **更新**　每小时上报前先检查 [GitHub 正式版](https://github.com/zch66883/quota-board/releases/latest)。发现更高版本就试运行，成功后切换并保留一份备份。更新程序有变化时，下一轮使用新版。
 - **状态**　正常在线显示绿色。新版发布后，设备再次上报时，若版本不符或缺少版本号，在线状态变黄。连续 2 小时未上报显示灰色「离线」。
 
 公开数据包括设备名、套餐、额度和刷新时间、重置卡数量和最近到期时间、脚本版本、更新状态及上报时间。看板按北京时间显示刷新和到期时间。脚本只读取重置卡信息，不使用卡片，也不上报卡号或登录凭据。
@@ -99,14 +99,15 @@ python3 -B scripts/setup_mac.py start
 
 ### 旧设备更新
 
-[获取最新正式版](#获取最新正式版)后执行。此命令保留原 Issue 和本机绑定，更新启动器及业务脚本，重新加载每小时任务。
+[获取最新正式版](#获取最新正式版)后执行。此命令保留原 Issue 和本机绑定，安装固定入口及最新脚本，重新加载每小时任务。
 
 ```bash
 python3 -B scripts/setup_mac.py update &&
-cmp scripts/updater.py "$root/updater.py"
+cmp scripts/launcher.py "$root/launcher.py" &&
+cmp scripts/updater.py "$root/current/updater.py"
 ```
 
-自动更新只替换 `collector.py`、`monitor.py` 和 `VERSION`。看板上的版本号只代表业务脚本。未安装启动器或仍使用 v1.1.0、v1.2.0 启动器的设备，需手动更新一次。若提示任务正在运行，等本轮结束后再执行。
+首次接入自动更新或任务仍指向旧入口的设备，需执行上述命令一次。以任务路径为准，看板版本号不能反映入口是否已更新。若任务正在运行，等本轮结束后再执行。
 
 ### 异常恢复
 
@@ -130,13 +131,16 @@ cat "$root/current/VERSION"
 cat "$root/status.json"
 ```
 
-1. 确认任务启动 `$root/updater.py`，`RunAtLoad` 为 `true`，间隔为 3600 秒。执行后显示 `not running` 属于正常待命。
+1. 确认任务启动 `$root/launcher.py`，`RunAtLoad` 为 `true`，间隔为 3600 秒。执行后显示 `not running` 属于正常待命。
 2. 等本轮结束，确认 `checked` 已刷新、`ok` 为 `true`、`version` 与本机版本一致、`url` 指向绑定的 Issue。`action` 为 `local` 表示短时间内数据未变，跳过重复写入。
 3. 刷新[看板](https://zch66883.github.io/quota-board/)，核对设备在线且额度一致。向用户报告版本、任务间隔、Issue 链接和验证结果。
 
 ### 发布与文档维护
 
-GitHub 统一管理源码和正式版本。`updater.py` 负责版本检查、切换、回退和启动，`monitor.py` 负责调度采集、上报和补跑，`collector.py` 只读取额度。只改看板时推送到 `main`，等 GitHub Pages 部署后验证即可。
+- `launcher.py` 是固定入口，负责防止重复运行、加载更新程序和故障回退。入口和定时任务不随正式版自动替换。
+- `updater.py` 检查和切换版本，启动 `monitor.py`。`monitor.py` 负责采集调度、上报和补跑，`collector.py` 只读取额度。三个脚本均可随正式版更新。
+- 日常修改只动业务脚本。确需修改 `updater.py` 时，保留 `run(root)` 和 `sync(root, payload, status)` 接口，并在发布说明中注明。文件内容相同时沿用原文件。
+- 只改看板时推送到 `main`，等 GitHub Pages 部署后验证即可。
 
 **日常小改动不更新 README，仅在发布正式版时同步。** 发版前对照代码核对提示词、工作原理、部署和维护步骤。改写有变化的内容，删除过时规则，合并重复说明。README 只保留当前有效的操作，版本变更记录写入 GitHub Release。
 
