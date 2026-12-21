@@ -66,7 +66,7 @@ tbody:hover{background:#f8fbfb}
 .date{align-items:baseline;line-height:1.5;white-space:nowrap}
 .date span{font:inherit}
 .date .countdown{font-size:.94em;color:var(--muted)}
-.date .countdown.soon{color:#b45309;font-weight:600}
+.date .countdown.soon{color:#b45309;background:#fff4e3;border-radius:6px;margin-left:4px;font-weight:600}
 .offline .screen,.unknown .screen{background:#eff2f4;color:#71818a}
 .offline .level,.unknown .level{background:#a1afb5}
 .offline td,.unknown td,.offline .percent,.unknown .percent{color:#667880}
@@ -186,13 +186,14 @@ const beijing=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2
 function el(tag,style='',text=''){
   const node=document.createElement(tag);node.className=style;node.textContent=text;return node;
 }
-function dateLabel(ts){
+function dateLabel(ts,warningDays){
   const wrap=el('div','date');
   if(!Number.isInteger(ts)||ts<=0||ts>253402300799){wrap.textContent='待确认';return wrap}
   const p=Object.fromEntries(beijing.formatToParts(ts*1000).map(x=>[x.type,x.value]));
   const time=p.hour+':'+p.minute;
   const timer=el('span','countdown');
   timer.dataset.reset=ts;
+  timer.dataset.warningMs=warningDays*86400000;
   wrap.append(el('span','',p.month+'-'+p.day+' '+time),timer);
   return wrap;
 }
@@ -217,7 +218,7 @@ function updateTimers(){
     }
     const text='（'+countdown(ms/1000)+'）';
     if(timer.textContent!==text)timer.textContent=text;
-    timer.classList.toggle('soon',ms>0&&ms<86400000);
+    timer.classList.toggle('soon',ms>0&&ms<Number(timer.dataset.warningMs));
     if(ms>0)next=Math.min(next,ms<60000?ms:ms%60000+1);
   }
   if(Number.isFinite(next))timerTick=setTimeout(updateTimers,Math.min(next,86400000));
@@ -238,7 +239,7 @@ function appendCards(tr,cards,span){
   amount.className+=' available';
   const ts=cards.nextExpiry;
   if(Number.isInteger(ts)&&ts>0&&ts<=253402300799){
-    expiry.append(dateLabel(ts));
+    expiry.append(dateLabel(ts,3));
   }else{
     expiry.className+=' muted';
     expiry.textContent=ts===null?'无到期日':'待确认';
@@ -262,7 +263,7 @@ function appendWindow(tr,w){
   rail.append(level);
   meter.append(rail,el('span','percent',w.remaining+'%'));
   cell.append(meter);
-  when.append(dateLabel(w.resetsAt));
+  when.append(dateLabel(w.resetsAt,w.minutes===10080?1:0));
 }
 const offlineAfter=2*60*60;
 function connection(reportedAt,now){
