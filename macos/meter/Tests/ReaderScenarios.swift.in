@@ -1,0 +1,70 @@
+@main struct Scenarios {
+  static func main() throws{
+    func read()throws->StoreReading{
+        sample.home()
+        return try AppleReader(app:sample,manual:false).run()
+    }
+    func reject(_ reason:StoreFailure) {
+        do {_=try read();fatalError("expected: "+reason.rawValue)}
+        catch let result as StoreFailure {precondition(result==reason,"got "+result.rawValue+" instead of "+reason.rawValue)}
+        catch {fatalError("unexpected error")}
+    }
+    var actual=try read()
+    precondition(actual.renewal=="2031-02-19" && actual.balance.cents==7235 && actual.price.cents==2400)
+    precondition(sample.presses==["account","subscriptions","done"])
+    sample=FakeStore();sample.split=true;sample.buttonRole="AXGroup"
+    actual=try read();precondition(actual.price.cents==2400)
+    sample=FakeStore();sample.balance="Signed in, US$11.00";reject(.currency)
+    sample=FakeStore();sample.balance="Sign In";reject(.signIn);precondition(sample.presses.isEmpty)
+    sample=FakeStore();sample.balance="Signed in";actual=try read();precondition(actual.balance.cents==0)
+    sample=FakeStore();sample.isActive=true;reject(.busy);precondition(sample.presses.isEmpty)
+    sample=FakeStore();sample.allowed=false;reject(.access);precondition(sample.presses.isEmpty)
+    sample=FakeStore();sample.fallback=true;actual=try read()
+    precondition(actual.renewal=="2031-02-19" && sample.presses==["URL","done"])
+    sample=FakeStore();sample.links=[];reject(.unavailable)
+    sample=FakeStore();sample.links=["ChatGPT Pro, Expires 2031年2月19日, $24.00"];reject(.inactive)
+    sample=FakeStore();sample.links.append("ChatGPT Plus, Renews 2027年1月17日, $20.00");reject(.ambiguous)
+    sample=FakeStore();sample.balance="Signed in, $72.35, $22.60";reject(.ambiguous)
+    sample=FakeStore();sample.balance="Signed in, ¥15.00";sample.links=["ChatGPT Plus, 续订日期 2027年1月20日, ¥148.00"];actual=try read()
+    precondition(actual.missing==13300 && actual.renewal=="2027-01-20")
+    sample=FakeStore();sample.fallback=true;sample.web=true;actual=try read()
+    precondition(actual.renewal=="2031-02-19" && actual.price.cents==2400)
+    precondition(sample.presses==["URL","done"])
+    sample=FakeStore();sample.links=[]
+    let reader=AppleReader(app:sample,manual:false)
+    sample.home()
+    do{_=try reader.run();fatalError("no plan should fail")}catch StoreFailure.unavailable{}
+    precondition(reader.observedBalance?.cents==7235 && reader.observedPlan==nil)
+    // Existing WebKit sheet and sidebar coexist. Never request another URL.
+    sample=FakeStore();sample.web=true;sample.home()
+    let side=(sample.tree.attributes["AXWindows"] as! [FakeNode])[0]
+    sample.list()
+    let page=(sample.tree.attributes["AXWindows"] as! [FakeNode])[0]
+    sample.tree.attributes["AXWindows"]=[page,side]
+    let existing=AppleReader(app:sample,manual:false,alreadyOpened:true)
+    actual=try existing.run()
+    precondition(actual.renewal=="2031-02-19" && sample.presses==["done"])
+    precondition(existing.progress.contains("existing") && !existing.leftView)
+    sample.presses=[]
+    // Newly opened sheet after cleanup also returns a consistent result.
+    actual=try AppleReader(app:sample,manual:false).run()
+    precondition(actual.renewal=="2031-02-19" && sample.presses==["account","subscriptions","done"])
+    sample=FakeStore();sample.web=true;sample.list()
+    // When the sheet covers the sidebar, read the subscription and close
+    // the owned sheet before reading the balance.
+    actual=try AppleReader(app:sample,manual:false,alreadyOpened:true).run()
+    precondition(actual.price.cents==2400 && actual.balance.cents==7235 && sample.presses==["done"])
+    sample=FakeStore();sample.list()
+    // Never close a panel opened by the user.
+    do {_=try AppleReader(app:sample,manual:false).run();fatalError("no sidebar available")}catch StoreFailure.account{}
+    precondition(sample.presses.isEmpty)
+    sample=FakeStore();sample.list()
+    let native=(sample.tree.attributes["AXWindows"] as! [FakeNode])[0]
+    sample.home()
+    let home=(sample.tree.attributes["AXWindows"] as! [FakeNode])[0]
+    sample.tree.attributes["AXWindows"]=[home,native]
+    actual=try AppleReader(app:sample,manual:false).run()
+    precondition(sample.presses.isEmpty && actual.renewal=="2031-02-19")
+    print("20 synthetic App Store view and navigation scenarios passed")
+  }
+}

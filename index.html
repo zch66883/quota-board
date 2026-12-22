@@ -152,6 +152,49 @@ tbody:hover{background:#f8fbfb}
   h1{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){button:disabled svg{animation:none}}
+.views{display:flex;align-items:center;gap:26px;margin:-4px 0 24px;border-bottom:1px solid #d6e1e3}
+.views button{border:0;color:var(--muted);font-size:15px;box-shadow:none;background:transparent;padding:12px 0;border-radius:0;position:relative}
+.views button[aria-pressed=true]{color:var(--accent);font-weight:660}
+.views button[aria-pressed=true]:after{content:"";position:absolute;bottom:-1px;inset-inline:0;background:var(--accent);height:3px;border-radius:3px}
+.views .scope{display:flex;align-items:center;gap:6px;font-size:13px;margin-left:auto;color:var(--muted)}
+#renewals{margin-top:2px}
+.privacy{padding:32px;background:white;border-radius:14px;border:1px solid #dce5e8;line-height:1.8}
+.privacy h2{font-size:21px;margin:9px 0}
+.privacy p{max-width:640px;color:var(--muted);margin:0 0 18px}
+.privacy a{font-weight:550;color:var(--accent);text-underline-offset:4px}
+.privacy .screen{width:40px;height:40px;border-radius:12px}
+.renewalHead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+.renewalHead h2{font-size:20px}
+#renewalSummary{color:var(--muted);font-size:14px}
+.renewalTable{background:white;border:1px solid #dce5e8;border-radius:13px;overflow:hidden}
+.renewalRow,.renewalLabels{display:grid;grid-template-columns:minmax(148px,1.52fr) 1fr 1fr 1.12fr 1.08fr .86fr;align-items:center;gap:12px;padding:17px var(--pad)}
+.renewalLabels{font-weight:560;background:#f8fafb;color:var(--muted);font-size:13px;padding-block:11px}
+.renewalRow{border-top:1px solid var(--line);font-size:15px}
+.renewalRow:hover{background:#f8fbfb}
+.renewalRow .device,.renewalRow .num{overflow-wrap:anywhere}
+.renewalRow .num{font-size:16px;font-weight:600}
+.renewalRow .mineTag{font-size:12px;font-weight:560;display:inline-block;color:var(--accent);background:#e5f7ef;border-radius:6px;padding:2px 7px;margin-left:7px}
+.renewalRow .small{font-size:12px;color:var(--muted);font-weight:420;display:block;margin-top:3px}
+.renewalRow .dash{color:#87959b}
+.renewalRow .positive,.renewalRow .negative,.renewalRow .pending{display:inline-block;border-radius:7px;font-size:13px;font-weight:570;background:#e5f7ef;color:#087360;padding:5px 10px}
+.renewalRow .negative{color:#ab471b;background:#fff0e1}
+.renewalRow .pending{background:#eef2f4;color:var(--muted)}
+.renewalRow .urgent{color:#ab471b}
+#renewalNote{font-size:13px;line-height:1.8;color:var(--muted);margin:16px 2px;max-width:950px}
+@media(max-width:945px){
+  .views{gap:20px;margin-bottom:18px}.views button{font-size:14px}
+  .views .scope{font-size:12px}
+  .renewalTable{background:none;border:0;overflow:visible}
+  .renewalLabels{display:none}
+  #renewalRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}
+  .renewalRow{grid-template-columns:1fr 1fr;gap:12px 8px;background:white;border:1px solid #dce5e8;border-radius:12px;padding:16px}
+  .renewalRow>.device{grid-column:1/-1;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  .renewalRow>[data-label]:before{content:attr(data-label);display:block;font-weight:450;font-size:12px;color:var(--muted);margin-bottom:3px}
+  .renewalRow>.stamp{grid-column:2;grid-row:3}.renewalRow>.result{grid-column:1/-1}
+  .privacy{padding:22px}.privacy h2{font-size:18px}.privacy p{font-size:14px}
+  .renewalHead{gap:5px 10px}.renewalHead h2{font-size:18px}
+}
+@media(max-width:430px){.views .scope svg{display:none}.views{gap:14px}.views .scope{font-size:11px}.views button{white-space:nowrap}}
 </style></head>
 <body>
 <main>
@@ -163,6 +206,28 @@ tbody:hover{background:#f8fbfb}
 <button id="refresh" type="button" aria-label="刷新额度">
 <svg width="17" height="17" stroke="currentColor" fill="none" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10a9 9 0 0 0-15-4L3 9m0-6v6h6M3 14a9 9 0 0 0 15 4l3-3m0 6v-6h-6"/></svg>刷新</button>
 </header>
+<nav class="views" aria-label="切换看板">
+  <button type="button" id="quotaView" aria-controls="board" aria-pressed="true">额度</button>
+  <button type="button" id="renewalView" aria-controls="renewals" aria-pressed="false">余额与续费</button>
+  <span class="scope"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="scopeLabel">公开看板</span></span>
+</nav>
+<div id="renewals" hidden>
+  <div class="privacy" id="privacy">
+    <span class="screen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+    <h2>在你的 Mac 上查看余额与续费</h2>
+    <p>打开「额度与续费」，即可自动读取 App Store 显示的 Apple 余额、ChatGPT 标价和下次续费日。续费前 3 天起，余额不足时会收到本机通知。</p>
+    <p>默认只有你自己可见。你可以选择加密共享给指定的管理员 Mac。公开网页不会显示任何设备的账单明细。</p>
+    <a href="https://github.com/zch66883/quota-board#余额与续费">查看 Mac 启用步骤 ↗</a>
+  </div>
+  <div id="privateContent" hidden>
+    <div class="renewalHead"><h2 id="renewalTitle">本机余额与续费</h2><span id="renewalSummary" aria-live="polite"></span></div>
+    <div class="renewalTable" role="table" aria-label="余额与续费">
+      <div class="renewalLabels" role="row"><span role="columnheader">设备名称</span><span role="columnheader">Apple 余额</span><span role="columnheader">ChatGPT 标价</span><span role="columnheader">下次续费</span><span role="columnheader">余额核对</span><span role="columnheader">最近读取</span></div>
+      <div id="renewalRows" role="rowgroup"></div>
+    </div>
+    <p id="renewalNote"></p>
+  </div>
+</div>
 <div id="board" aria-label="设备额度"></div>
 <template id="planTable">
 <section>
@@ -187,6 +252,92 @@ const endpoint='https://api.github.com/repos/zch66883/quota-board/issues?state=o
 const beijing=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function el(tag,style='',text=''){
   const node=document.createElement(tag);node.className=style;node.textContent=text;return node;
+}
+// The public site can never obtain a recipient key. This bridge exists only
+// in the locally installed window. Render private rows exclusively from it.
+const privateHost=window.webkit?.messageHandlers?.privateBoard;
+const byId=id=>document.getElementById(id);
+const renewalArea=byId('renewals');
+function tab(billing) {
+  board.hidden=billing;renewalArea.hidden=!billing;
+  byId('quotaView').setAttribute('aria-pressed',String(!billing));
+  byId('renewalView').setAttribute('aria-pressed',String(billing));
+  refresh.setAttribute('aria-label',billing?'刷新续费状态':'刷新额度');
+  refresh.hidden=billing&&!privateHost;
+  statusBox.hidden=billing||!!board.children.length;
+  if(!privateHost)notice.hidden=billing||!notice.textContent;
+}
+byId('quotaView').onclick=()=>tab(false);
+byId('renewalView').onclick=()=>tab(true);
+if(privateHost){
+  byId('privacy').hidden=true;
+  byId('scopeLabel').textContent='本机看板';
+  statusBox.textContent='正在读取本机看板…';
+}
+tab(!!privateHost||location.hash==='#renewals');
+function amount(money){
+  const sep=/^[A-Z]{3}$/.test(money.sign)?' ':'';
+  return money.sign+sep+(money.cents/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function dayLeft(day){
+  const anchor=Math.floor((Date.now()+8*3600000)/86400000);
+  return Math.floor(Date.parse(day+'T00:00:00Z')/86400000)-anchor;
+}
+function renderRenewals(snapshot){
+  const {administrator,rows,offline}=snapshot;
+  document.body.dataset.scope=administrator?'admin':'self';
+  byId('scopeLabel').textContent=administrator?'管理员 · 本机解密':'仅本机可见';
+  byId('privateContent').hidden=false;
+  byId('renewalTitle').textContent=administrator?'团队余额与续费':'本机余额与续费';
+  const ready=rows.filter(r=>r.reading);
+  const low=ready.filter(({reading:r})=>r.balance.cents<r.price.cents);
+  const soon=low.filter(({reading:r})=>dayLeft(r.renewal)<=3);
+  byId('renewalSummary').textContent=(administrator&&!offline?ready.length+' / '+rows.length+' 台已读取　':'')+
+    (low.length?low.length+' 台余额不足'+(soon.length?'，其中 '+soon.length+' 台将在 3 天内续费':''):ready.length?'已读取的余额均可覆盖标价':'暂无可核对的余额');
+  const rank=({reading:r})=>r?(r.balance.cents<r.price.cents?0:1):2;
+  const ordered=[...rows].sort((a,b)=>rank(a)-rank(b)||(a.reading?.renewal||'').localeCompare(b.reading?.renewal||'')||Number(b.mine)-Number(a.mine)||a.issue-b.issue);
+  const states={waiting:'未共享',outdated:'已过期',invalid:'无法验证',changed:'设备密钥已变',unavailable:'等待读取'};
+  const container=byId('renewalRows');
+  container.replaceChildren();
+  for(const item of ordered){
+    const r=item.reading;
+    const row=el('div','renewalRow'+(item.mine?' mine':''));
+    row.setAttribute('role','row');
+    const device=el('div','device'),name=el('div','device-name',item.name);
+    if(item.mine)name.append(el('span','mineTag','本机'));
+    name.append(el('span','small','#'+item.issue+(item.mine?'':r?' · 加密共享':'')));
+    if(item.identity)name.title='设备公钥指纹前 16 位 '+item.identity;
+    device.append(byId('monitor').content.cloneNode(true),name);
+    const balance=el('div','num'),price=el('div','num'),due=el('div',''),status=el('div','result'),time=el('div','stamp');
+    [balance,price,due,time].forEach((node,i)=>node.dataset.label=['Apple 余额','ChatGPT 标价','下次续费','最近读取'][i]);
+    if(r){
+      const gap=r.price.cents-r.balance.cents,days=dayLeft(r.renewal);
+      balance.append(el('span','balanceValue',amount(r.balance)));
+      price.append(el('span','',amount(r.price)));
+      due.append(el('span',days<=3?'urgent':'',r.renewal),el('span','small',days===0?'今天':days+' 天后'));
+      status.append(el('span',gap>0?'negative':'positive',gap>0?'还差 '+amount({...r.price,cents:gap}):'余额足够'));
+      const stamp=Object.fromEntries(beijing.formatToParts(r.verified*1000).map(x=>[x.type,x.value]));
+      time.append(el('span','',stamp.month+'-'+stamp.day+' '+stamp.hour+':'+stamp.minute));
+    }else{
+      for(const node of [balance,price,due,time])node.append(el('span','dash','—'));
+      status.append(el('span','pending',states[item.state]||'待核对'));
+    }
+    for(const node of [device,balance,price,due,status,time]){node.setAttribute('role','cell');row.append(node)}
+    container.append(row);
+  }
+  byId('renewalNote').textContent='按 App Store 订阅标价核对，不含额外税费或其他消费。北京时间续费前 3 天 09:00 起，余额不足的设备会在本机提醒。'+
+    (administrator?' 仅已授权共享且读数有效的设备参与核对。':' 其他设备的余额和续费明细不可见。');
+}
+async function loadPrivate(){
+  const snapshot=await privateHost.postMessage('refresh');
+  display(snapshot.issues);
+  renderRenewals(snapshot);
+  checked=Date.now();
+  if(snapshot.offline){
+    notice.textContent='暂时无法连接 GitHub。仅显示本机已核实的读数。';
+    notice.hidden=false;
+  }
+  await privateHost.postMessage('ready');
 }
 function dateLabel(ts,warningDays){
   const wrap=el('div','date');
@@ -356,24 +507,29 @@ function display(rows){
     sections.push(block);
   }
   board.replaceChildren(...sections);
-  checkReports();
+  if(!privateHost)checkReports();
   updateTimers();
-  statusBox.hidden=!!sections.length;if(!sections.length)statusBox.textContent='暂无设备上报';
+  statusBox.hidden=!renewalArea.hidden||!!sections.length;if(!sections.length)statusBox.textContent='暂无设备上报';
 }
 let checked=0;
 async function load(){
   if(refresh.disabled)return;
-  refresh.disabled=true;notice.hidden=true;board.setAttribute('aria-busy','true');
+  refresh.disabled=true;notice.hidden=true;notice.textContent='';board.setAttribute('aria-busy','true');
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),16000);
   try{
+    if(privateHost){await loadPrivate();return}
     const res=await fetch(endpoint,{credentials:'omit',cache:'no-cache',signal:ctrl.signal});
     if(!res.ok)throw new Error(String(res.status));
     const data=await res.json();display(data);checked=Date.now();
   }catch(err){
     const msg=['403','429'].includes(err.message)?'GitHub 暂时限制了请求，请稍后刷新。':'暂时无法获取额度，请检查网络后刷新。';
+    if(privateHost){
+      byId('renewalRows').replaceChildren();byId('privateContent').hidden=true;
+      notice.textContent='未能读取私有看板，请检查本机绑定后刷新。';notice.hidden=false;return;
+    }
     const stored=board.querySelectorAll('tbody');
     if(stored.length){for(const group of stored)mark(group,'unknown');notice.textContent=msg+' 当前显示上次读取结果。';notice.hidden=false}
-    else{statusBox.hidden=false;statusBox.textContent=msg}
+    else{statusBox.hidden=!renewalArea.hidden;statusBox.textContent=msg}
   }finally{clearTimeout(timer);refresh.disabled=false;board.removeAttribute('aria-busy')}
 }
 refresh.addEventListener('click',load);

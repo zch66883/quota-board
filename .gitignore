@@ -9,3 +9,23 @@ config.json
 private-config.disabled
 monitor.lock
 gh
+
+# Local macOS builds, private enrollment and account records
+macos/**/Build/
+*.app/
+*.swiftmodule
+*.swiftdeps
+*.private
+*.pem
+*.key
+*.pair
+*.invite
+*.sqlite*
+ledger.json
+apple-monitor.json
+private-store/
+*.quota-invite
+
+*.enclave
+share.json
+pins.json

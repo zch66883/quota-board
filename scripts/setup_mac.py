@@ -4,11 +4,13 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import platform
 import plistlib
 import time
 import shutil
 import subprocess
 import sys
+import tempfile
 import launcher
 import updater
 from monitor import VERSION, api, write_json, computer_name, public_data
@@ -147,10 +149,55 @@ def start():
         sys.exit('Register this device first.')
     reload_agent()
 
+def install_board():
+    """Install an explicitly requested local viewer, without changing the LaunchAgent."""
+    if platform.system() != 'Darwin' or int(platform.mac_ver()[0].split('.')[0]) < 14:
+        sys.exit('余额与续费需要 macOS 14 或更新版本。')
+    binding = ROOT/'public.json'
+    if not binding.is_file():
+        sys.exit('请先注册本机额度 Issue。')
+    data = json.loads(binding.read_text())
+    if data.get('repo') != updater.REPO or not data.get('issue') or not data.get('login'):
+        sys.exit('请先核实当前设备的仓库和 Issue 绑定。')
+    board = SRC.parent/'macos/board'
+    target = ROOT/'Renewals'
+    if target.is_symlink():
+        sys.exit('无法使用符号链接作为看板安装目录。')
+    target.mkdir(mode=0o700, exist_ok=True)
+    target.chmod(0o700)
+    subprocess.run([sys.executable, '-B', board/'build.py'], check=True)
+    with tempfile.TemporaryDirectory(dir=target) as work:
+        for source, mode in [(SRC.parent/'index.html', 0o600), (board/'看板.command', 0o700),
+                             (board/'Build/board', 0o700)]:
+            stage = Path(work)/source.name
+            shutil.copyfile(source, stage)
+            stage.chmod(mode)
+            stage.replace(target/source.name)
+    print('已安装本机看板。', target/'看板.command')
+    return target
+
+def install_renewals():
+    """The native reader is never installed or silently replaced by the hourly updater."""
+    install_board()
+    meter = SRC.parent/'macos/meter'
+    app = Path.home()/'Applications/额度与续费.app'
+    if app.exists() or app.is_symlink():
+        sys.exit('已保留现有应用及系统授权。请直接打开原「额度与续费」。')
+    app.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    subprocess.run([sys.executable, '-B', meter/'build.py'], check=True)
+    with tempfile.TemporaryDirectory(dir=app.parent) as directory:
+        staging = Path(directory)/app.name
+        shutil.copytree(meter/'Build'/app.name, staging)
+        subprocess.run(['/usr/bin/codesign', '--verify', '--strict', staging], check=True)
+        staging.rename(app)
+    subprocess.run(['/usr/bin/open', app], check=True)
+    print('请在本机允许辅助功能和通知。共享默认关闭。')
+
 if __name__=='__main__':
     os.umask(0o077)
     p=argparse.ArgumentParser()
-    p.add_argument('mode',choices=['install','register','start','update','test-plist'])
+    p.add_argument('mode',choices=['install','register','start','update','test-plist',
+                                   'renewals','board','stop-sharing'])
     p.add_argument('--gh',default=shutil.which('gh'))
     p.add_argument('--repo',default='')
     p.add_argument('--login',default='')
@@ -163,5 +210,12 @@ if __name__=='__main__':
         update()
     elif a.mode=='start':
         start()
+    elif a.mode=='renewals':
+        install_renewals()
+    elif a.mode=='board':
+        install_board()
+    elif a.mode=='stop-sharing':
+        (ROOT/'Renewals/share.json').unlink(missing_ok=True)
+        print('已关闭共享。下一次成功上报会从当前 Issue 正文移除密文。')
     elif a.mode=='test-plist':
         sys.stdout.buffer.write(plistlib.dumps(agent(ROOT)))

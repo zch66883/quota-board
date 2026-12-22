@@ -1,0 +1,66 @@
+// Offline, in-memory stand-ins for accessibility nodes. No system events or app access.
+import Foundation
+enum FakeResult:Int32 {case success=0,cannotComplete = -1,bad = -2}
+final class FakeNode {
+    var attributes=[String:Any]()
+    var action:(()->Void)?
+    init(_ role:String,id:String="",label:String="",children:[FakeNode]=[]) {
+        attributes=["AXRole":role,"AXIdentifier":id,"AXTitle":label,"AXChildren":children]
+    }
+}
+final class FakeStore {
+    let processIdentifier=0
+    let isTerminated=false
+    var isActive=false
+    let tree=FakeNode("AXApplication")
+    var presses=[String]()
+    var allowed=true
+    var balance="Signed in, $72.35"
+    var links=["ChatGPT, ChatGPT Sample, Renews February 19, 2031, $24.00"]
+    var buttonRole="AXButton"
+    var fallback=false
+    var split=false
+    var web=false
+    func show(_ node:FakeNode) { tree.attributes["AXWindows"]=[FakeNode("AXWindow",children:[node])] }
+    func home(){
+        let a=FakeNode(buttonRole,id:"AppStore.accountButton",label:balance)
+        if !fallback {a.action={self.presses.append("account");self.account()}}
+        show(a)
+    }
+    func account(){
+        let node=FakeNode("AXButton",id:"AppStore.account.Subscriptions",label:"Subscriptions")
+        node.action={self.presses.append("subscriptions");self.list()}
+        show(FakeNode("AXGroup",id:"AppStore.accountView",children:[node]))
+    }
+    func list(){
+        let done=FakeNode("AXButton",label:"Done")
+        done.action={self.presses.append("done");self.home()}
+        let unrelated=FakeNode("AXLink",label:"Another Product, Pro Monthly, Renews July 1, 2027, $32.75")
+        unrelated.action={fatalError("non-target action")}
+        let rows=links.map{ row -> FakeNode in
+            let node=split ? FakeNode("AXLink",children:row.components(separatedBy:", ").map{FakeNode("AXStaticText",label:$0)}) : FakeNode("AXLink",label:row)
+            node.action={fatalError("opened product detail")}
+            return node
+        }
+        if web {
+            let elements=[FakeNode("AXStaticText",label:"ChatGPT Pro"),
+                          FakeNode("AXStaticText",label:"Renews February 19, 2031"),
+                          FakeNode("AXStaticText",label:"$24.00")]
+            let card=FakeNode("AXGroup",children:elements.map{FakeNode("AXGroup",children:[$0])})
+            show(FakeNode("AXWebArea",children:[unrelated,card,done]))
+        }else{show(FakeNode("AXGroup",id:"AppStore.subscriptionsView",children:[unrelated]+rows+[done]))}
+    }
+}
+var sample=FakeStore()
+func FakeCreate(_ pid:Int)->FakeNode{sample.tree}
+func FakeGet(_ el:FakeNode,_ key:CFString,_ value:inout CFTypeRef?)->FakeResult {
+    guard let v=el.attributes[key as String] else{return .bad}
+    value=v as AnyObject;return .success
+}
+func FakeActions(_ el:FakeNode,_ out:inout CFArray?)->FakeResult{
+    out=(el.action==nil ? []:["AXPress"]) as CFArray;return .success
+}
+func FakePerform(_ el:FakeNode,_ key:CFString)->FakeResult{
+    guard let callback=el.action,(key as String)=="AXPress" else{return .bad}
+    callback();return .success
+}

@@ -1,10 +1,12 @@
 """Preview local quota, or update this Mac's existing public dashboard issue."""
 import argparse
+import base64
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -16,6 +18,8 @@ SOURCE = Path(__file__).resolve().parent
 BASE = Path(os.environ.get('QUOTA_ROOT', SOURCE))
 VERSION = (SOURCE.parent if SOURCE.name == 'scripts' else SOURCE).joinpath('VERSION').read_text().strip()
 UPDATE_STATUS = os.environ.get('QUOTA_UPDATE_STATUS', 'ok')
+RECIPIENT = 'd6d9e6563012226ac6d55055cb6a80348630bb95870d78a878230a882c94b195'
+REPOSITORY = 'zch66883/quota-board'
 
 def computer_name():
     raw = subprocess.check_output(['/usr/sbin/scutil', '--get', 'ComputerName'],
@@ -73,12 +77,66 @@ def card_text(cards):
     return f'重置卡 {count} 张 ｜ {expiry}'
 
 def public_data(name, windows, plan, resetCards=None):
+    windows = [{k:w[k] for k in ('minutes','remaining','resetsAt') if k in w} for w in windows]
     data = {'name': name, 'windows': windows, 'version': VERSION, 'updateStatus': UPDATE_STATUS}
     if plan in ('pro','plus','free'):
         data['plan'] = plan
     if resetCards is not None:
         data['resetCards'] = {k:resetCards[k] for k in ('count','nextExpiry') if k in resetCards}
     return data
+
+def _valid_box(box, sender):
+    """Reject unexpected keys or plaintext. Authentication occurs on the recipient Mac."""
+    if not isinstance(box, dict) or set(box) != {'v', 'kid', 'sender', 'enc', 'ct'}:
+        return False
+    if type(box['v']) is not int or box['v'] != 1 or box['kid'] != RECIPIENT or box['sender'] != sender:
+        return False
+    for name, length in [('sender', 65), ('enc', 65), ('ct', 272)]:
+        value = box[name]
+        if not isinstance(value, str) or len(value) != 4*((length+2)//3):
+            return False
+        decoded = base64.b64decode(value, validate=True)
+        if len(decoded) != length or base64.b64encode(decoded).decode('ascii') != value:
+            return False
+        if name != 'ct' and decoded[0] != 4:
+            return False
+    return True
+
+def _private_path(path, directory=False, executable=False):
+    status = path.lstat()
+    kind = stat.S_ISDIR if directory else stat.S_ISREG
+    if not kind(status.st_mode) or status.st_uid != os.getuid() or status.st_mode & 0o077:
+        return False
+    return not executable or bool(status.st_mode & stat.S_IXUSR)
+
+def encrypted_renewal(root, board):
+    """Only a locally installed, explicitly enabled helper can create a report.
+
+    The auto-updating monitor never opens the Apple snapshot, ledger or keys.
+    All errors omit the optional field and leave quota reporting operational.
+    """
+    folder = root / 'Renewals'
+    consent, helper = folder / 'share.json', folder / 'board'
+    try:
+        if not _private_path(folder, directory=True) or not _private_path(consent):
+            return None
+        if not _private_path(helper, executable=True) or consent.stat().st_size > 4096:
+            return None
+        data = consent.read_bytes()
+        config = json.loads(data)
+        binding = {k:board[k] for k in ('repo','issue','login')}
+        if (binding['repo'] != REPOSITORY or type(binding['issue']) is not int or binding['issue'] <= 0
+                or config.get('version') != 1 or config.get('binding') != binding
+                or config.get('recipient') != RECIPIENT or not config.get('sender')):
+            return None
+        result = subprocess.run([str(helper), 'report', str(binding['issue'])], timeout=8,
+                                stdin=subprocess.DEVNULL, capture_output=True, check=True)
+        if len(result.stdout) > 1536 or consent.read_bytes() != data:
+            return None
+        box = json.loads(result.stdout)
+        return box if _valid_box(box, config['sender']) else None
+    except (OSError, KeyError, ValueError, TypeError, AttributeError, RecursionError, subprocess.SubprocessError):
+        return None
 
 def publish(data, root):
     path = root / 'public.json'
@@ -87,13 +145,25 @@ def publish(data, root):
     repo = board['repo']
     url = f'https://github.com/{repo}/issues/{number}'
     sent = int(time.time())
+    box = encrypted_renewal(root, board)
+    # Exclude randomized ciphertext from quota deduplication. A change of
+    # sharing state must still publish immediately, especially on revocation.
+    has_box = box is not None
     # Avoid duplicate writes just after registration or a quick restart.
-    if board.get('published') == data and 0 <= sent - board.get('lastReport', 0) < 870:
+    if (board.get('published') == data and bool(board.get('sentRenewal')) == has_box
+            and 0 <= sent - board.get('lastReport', 0) < 870):
         return 'local', url
-    body = json.dumps({**data,'reportedAt':sent}, ensure_ascii=False, separators=(',',':'))
+    payload = {**data,'reportedAt':sent}
+    if has_box:
+        payload['renewalBox'] = box
+    body = json.dumps(payload, ensure_ascii=False, separators=(',',':'))
     api(str(root/'gh'), f'repos/{repo}/issues/{number}', 'PATCH',
         {'title':data['name'], 'body':body})
     board.update(published=data, lastReport=sent)
+    if has_box:
+        board['sentRenewal'] = True
+    else:
+        board.pop('sentRenewal', None)
     write_json(path, board)
     return 'updated', url
 
