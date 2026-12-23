@@ -10,6 +10,15 @@ struct Pin: Codable, Equatable {
 // on this Mac. Don't silently change a device key or go back to an older read.
 struct Receiver {
     let url: URL
+    // Only the designated viewer reads this local index. A missing report
+    // doesn't tell us whether a member opted out or couldn't refresh.
+    func lastVerified(at now: Date) -> [String: Int] {
+        guard let bytes = try? Data(contentsOf: url),
+              let pins = try? JSONDecoder().decode([String: Pin].self, from: bytes) else { return [:] }
+        let limit = Int(now.timeIntervalSince1970) + 120
+        return pins.compactMapValues { $0.verified > 0 && $0.verified <= limit ? $0.verified : nil }
+    }
+
     func accept<K: HPKEDiffieHellmanPrivateKey>(_ box: RenewalBox, issue: Int,
             key: K, now: Date) throws -> StoreReading where K.PublicKey == P256.KeyAgreement.PublicKey {
         let reading = try box.open(issue: issue, using: key)
@@ -43,6 +52,7 @@ struct BoardRow: Encodable {
     let state: String
     let reading: StoreReading?
     let identity: String?
+    let lastVerified: Int?
 }
 
 struct BoardResult {
@@ -72,8 +82,11 @@ struct Board {
                                              now: Date, offline: Bool = false) throws -> BoardResult
         where K.PublicKey == P256.KeyAgreement.PublicKey {
         let me = try sharing.binding()
-        let local = sharing.reading(at: now)
+        let meter = sharing.meterSnapshot()
+        let local = meter?.confirmed(at: now)
+        let ownTime = meter?.lastVerified(at: now)
         let receiver = Receiver(url: sharing.privateStore.appendingPathComponent("pins.json"))
+        let history = key == nil ? [:] : receiver.lastVerified(at: now)
         var result = BoardResult(administrator: key != nil, offline: offline)
         var included = Set<Int>()
         for issue in issues {
@@ -95,6 +108,7 @@ struct Board {
             let mine = number == me.issue
             if !mine && key == nil { continue }
             var state = "waiting"
+            let prior = mine ? ownTime : history[String(number)]
             var value: StoreReading?
             var identity: String?
             if let key, let encoded = raw["renewalBox"] as? [String: Any] {
@@ -112,14 +126,17 @@ struct Board {
             if mine {
                 value = local
                 state = local == nil ? "unavailable" : "local"
+            } else if state == "waiting", prior != nil {
+                state = "missing"
             }
             result.rows.append(BoardRow(issue: number, name: name, mine: mine, state: state,
-                                        reading: value, identity: identity))
+                                        reading: value, identity: identity, lastVerified: value?.verified ?? prior))
         }
         if !included.contains(me.issue) {
             let name = sharing.store.overview().snapshot?.published.name ?? "本机"
             result.rows.append(BoardRow(issue: me.issue, name: name, mine: true,
-                                 state: local == nil ? "unavailable" : "local", reading: local, identity: nil))
+                                 state: local == nil ? "unavailable" : "local", reading: local, identity: nil,
+                                 lastVerified: ownTime))
         }
         return result
     }

@@ -97,6 +97,8 @@ final class Viewer: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScr
                 (()=>({admin:document.body.dataset.scope==='admin',
                        quota:document.querySelectorAll('#board tbody').length,
                        devices:document.querySelectorAll('#renewalRows .renewalRow').length,
+                       past:document.querySelectorAll('#renewalRows .pastStamp').length,
+                       emptyWithMoney:document.querySelectorAll('#renewalRows .noReading .balanceValue').length,
                        mine:document.querySelectorAll('#renewalRows .mine .balanceValue').length,
                        visible:!document.getElementById('renewals').hidden,
                        overflow:document.documentElement.scrollWidth>innerWidth+1}))()
@@ -142,7 +144,8 @@ func run() throws {
         print("共享已关闭。下次成功上报后，当前 Issue 正文会移除密文。")
     case "verify":
         let result = try loadBoard()
-        print("admin=\(result.administrator) offline=\(result.offline) quota=\(result.quotas.count) visible=\(result.rows.count) fresh=\(result.rows.filter { $0.reading != nil }.count) ownBoxMatches=\(result.ownVerified)")
+        let previous = result.rows.filter { $0.reading == nil && $0.lastVerified != nil }.count
+        print("admin=\(result.administrator) offline=\(result.offline) quota=\(result.quotas.count) visible=\(result.rows.count) fresh=\(result.rows.filter { $0.reading != nil }.count) previous=\(previous) ownBoxMatches=\(result.ownVerified)")
         if result.offline || result.quotas.isEmpty { exit(2) }
     case "view", "verify-ui":
         let app = NSApplication.shared

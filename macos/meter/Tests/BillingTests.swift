@@ -3,6 +3,10 @@ import Foundation
     static func main() throws {
         var passed=0
         func ok(_ value:Bool,_ test:String){precondition(value,test);passed+=1}
+        ok(StoreSession.locked(["CGSSessionScreenIsLocked":true]),"defer while screen is locked")
+        ok(!StoreSession.locked(["CGSSessionScreenIsLocked":false]),"allow retry after unlock")
+        ok(!StoreSession.locked(["kCGSessionLoginDoneKey":true]),"no lock hint")
+        ok(!StoreSession.locked(nil),"older system fallback")
         func reject(_ label:String){
             do {let x=try StorePlan.read(row:label);ok(x==nil,label)}
             catch {passed+=1}

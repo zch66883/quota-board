@@ -176,6 +176,7 @@ tbody:hover{background:#f8fbfb}
 .renewalRow .mineTag{font-size:12px;font-weight:560;display:inline-block;color:var(--accent);background:#e5f7ef;border-radius:6px;padding:2px 7px;margin-left:7px}
 .renewalRow .small{font-size:12px;color:var(--muted);font-weight:420;display:block;margin-top:3px}
 .renewalRow .dash{color:#87959b}
+.renewalRow .pastStamp{color:var(--muted);font-size:13px}
 .renewalRow .positive,.renewalRow .negative,.renewalRow .pending{display:inline-block;border-radius:7px;font-size:13px;font-weight:570;background:#e5f7ef;color:#087360;padding:5px 10px}
 .renewalRow .negative{color:#ab471b;background:#fff0e1}
 .renewalRow .pending{background:#eef2f4;color:var(--muted)}
@@ -222,7 +223,7 @@ tbody:hover{background:#f8fbfb}
   <div id="privateContent" hidden>
     <div class="renewalHead"><h2 id="renewalTitle">本机余额与续费</h2><span id="renewalSummary" aria-live="polite"></span></div>
     <div class="renewalTable" role="table" aria-label="余额与续费">
-      <div class="renewalLabels" role="row"><span role="columnheader">设备名称</span><span role="columnheader">Apple 余额</span><span role="columnheader">ChatGPT 标价</span><span role="columnheader">下次续费</span><span role="columnheader">余额核对</span><span role="columnheader">最近读取</span></div>
+      <div class="renewalLabels" role="row"><span role="columnheader">设备名称</span><span role="columnheader">Apple 余额</span><span role="columnheader">ChatGPT 标价</span><span role="columnheader">下次续费</span><span role="columnheader">余额核对</span><span role="columnheader">最近有效读取</span></div>
       <div id="renewalRows" role="rowgroup"></div>
     </div>
     <p id="renewalNote"></p>
@@ -292,16 +293,16 @@ function renderRenewals(snapshot){
   const ready=rows.filter(r=>r.reading);
   const low=ready.filter(({reading:r})=>r.balance.cents<r.price.cents);
   const soon=low.filter(({reading:r})=>dayLeft(r.renewal)<=3);
-  byId('renewalSummary').textContent=(administrator&&!offline?ready.length+' / '+rows.length+' 台已读取　':'')+
+  byId('renewalSummary').textContent=(administrator&&!offline?ready.length+' / '+rows.length+' 台读数有效　':'')+
     (low.length?low.length+' 台余额不足'+(soon.length?'，其中 '+soon.length+' 台将在 3 天内续费':''):ready.length?'已读取的余额均可覆盖标价':'暂无可核对的余额');
-  const rank=({reading:r})=>r?(r.balance.cents<r.price.cents?0:1):2;
+  const rank=({reading:r,lastVerified})=>r?(r.balance.cents<r.price.cents?0:1):lastVerified?2:3;
   const ordered=[...rows].sort((a,b)=>rank(a)-rank(b)||(a.reading?.renewal||'').localeCompare(b.reading?.renewal||'')||Number(b.mine)-Number(a.mine)||a.issue-b.issue);
-  const states={waiting:'未共享',outdated:'已过期',invalid:'无法验证',changed:'设备密钥已变',unavailable:'等待读取'};
+  const states={waiting:'未收到共享',missing:'暂无新读数',outdated:'已过期',invalid:'无法验证',changed:'设备密钥已变',unavailable:'等待读取'};
   const container=byId('renewalRows');
   container.replaceChildren();
   for(const item of ordered){
     const r=item.reading;
-    const row=el('div','renewalRow'+(item.mine?' mine':''));
+    const row=el('div','renewalRow'+(item.mine?' mine':'')+(r?'':' noReading'));
     row.setAttribute('role','row');
     const device=el('div','device'),name=el('div','device-name',item.name);
     if(item.mine)name.append(el('span','mineTag','本机'));
@@ -309,24 +310,27 @@ function renderRenewals(snapshot){
     if(item.identity)name.title='设备公钥指纹前 16 位 '+item.identity;
     device.append(byId('monitor').content.cloneNode(true),name);
     const balance=el('div','num'),price=el('div','num'),due=el('div',''),status=el('div','result'),time=el('div','stamp');
-    [balance,price,due,time].forEach((node,i)=>node.dataset.label=['Apple 余额','ChatGPT 标价','下次续费','最近读取'][i]);
+    [balance,price,due,time].forEach((node,i)=>node.dataset.label=['Apple 余额','ChatGPT 标价','下次续费','最近有效读取'][i]);
     if(r){
       const gap=r.price.cents-r.balance.cents,days=dayLeft(r.renewal);
       balance.append(el('span','balanceValue',amount(r.balance)));
       price.append(el('span','',amount(r.price)));
       due.append(el('span',days<=3?'urgent':'',r.renewal),el('span','small',days===0?'今天':days+' 天后'));
       status.append(el('span',gap>0?'negative':'positive',gap>0?'还差 '+amount({...r.price,cents:gap}):'余额足够'));
-      const stamp=Object.fromEntries(beijing.formatToParts(r.verified*1000).map(x=>[x.type,x.value]));
-      time.append(el('span','',stamp.month+'-'+stamp.day+' '+stamp.hour+':'+stamp.minute));
     }else{
-      for(const node of [balance,price,due,time])node.append(el('span','dash','—'));
+      for(const node of [balance,price,due])node.append(el('span','dash','—'));
       status.append(el('span','pending',states[item.state]||'待核对'));
     }
+    const checked=r?.verified??item.lastVerified;
+    if(Number.isSafeInteger(checked)&&checked>0&&checked<=Date.now()/1000+120){
+      const stamp=Object.fromEntries(beijing.formatToParts(checked*1000).map(x=>[x.type,x.value]));
+      time.append(el('span',r?'':'pastStamp',stamp.month+'-'+stamp.day+' '+stamp.hour+':'+stamp.minute));
+    }else time.append(el('span','dash','—'));
     for(const node of [device,balance,price,due,status,time]){node.setAttribute('role','cell');row.append(node)}
     container.append(row);
   }
   byId('renewalNote').textContent='按 App Store 订阅标价核对，不含额外税费或其他消费。北京时间续费前 3 天 09:00 起，余额不足的设备会在本机提醒。'+
-    (administrator?' 仅已授权共享且读数有效的设备参与核对。':' 其他设备的余额和续费明细不可见。');
+    (administrator?' 锁屏、读取失败或停止共享都可能导致暂无新读数。只显示上次有效时间，不用旧余额判断。':' 其他设备的余额和续费明细不可见。');
 }
 async function loadPrivate(){
   const snapshot=await privateHost.postMessage('refresh');

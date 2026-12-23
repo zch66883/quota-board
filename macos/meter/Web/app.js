@@ -239,7 +239,7 @@ const errors={
  account:'无法确认已登录的账户和余额，稍后重试。', subscription:'无法打开订阅列表，请检查 App Store 登录状态。',
  layout:'订阅页面格式无法识别，本次不发送余额提醒。', ambiguous:'有多个候选金额或日期，本次不发送余额提醒。',
  currency:'余额与标价的币种标记不同，无法直接比较。',unavailable:'没有读到 ChatGPT 自动续订信息，稍后重试。',
- storage:'无法保存到本机，请检查磁盘空间。',session:'用户会话已休眠，登录后补查。',
+ storage:'无法保存到本机，请检查磁盘空间。',session:'Mac 已锁屏或暂时休眠，解锁后会自动补查。',
  inactive:'订阅页显示 ChatGPT 已停止续订或已到期。',timeout:'App Store 读取超时，稍后重试。'
 };
 const amountText=m=>m.sign+(m.sign.length===3&&!m.sign.endsWith('$')?' ':'')+(m.cents/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});

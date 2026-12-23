@@ -40,7 +40,8 @@ final class Runner: NSObject, WKNavigationDelegate {
             if(fixtureRole==='admin')rows.push(
               {issue:2,name:'测试 Mac',state:'shared',reading:sample(1524,2)},
               {issue:3,name:'会议室',state:'waiting'},
-              {issue:4,name:'<b>测试设备 4</b>',state:'outdated'});
+              {issue:4,name:'<b>测试设备 4</b>',state:'outdated'},
+              {issue:5,name:'编辑室',state:'missing',lastVerified:now-86400});
             return {rows,administrator:fixtureRole==='admin',offline:false,issues:sampleRows}
           }};
           Object.defineProperty(window,'webkit',{value:{messageHandlers:{privateBoard:hooked}}});
@@ -79,11 +80,13 @@ final class Runner: NSObject, WKNavigationDelegate {
                 check(document.querySelectorAll('.mine .balanceValue')[0]?.textContent==='$34.56','own balance');
                 if(fixtureRole==='self')check(list.length===1 && !document.body.textContent.includes('$15.24'),'member isolation');
                 if(fixtureRole==='admin'){
-                  check(list.length===4,'admin all');
+                  check(list.length===5,'admin all');
                   check(list[0]?.textContent.includes('还差 $9.75'),'low first');
                   check(document.getElementById('renewalSummary').textContent.includes('1 台将在 3 天内续费'),'summary');
-                  check(list[3]?.textContent.includes('已过期')&&!list[3].querySelector('b'),'escaped device name');
-                  check(list[2]?.textContent.includes('未共享'),'waiting');
+                  check(list[4]?.textContent.includes('已过期')&&!list[4].querySelector('b'),'escaped device name');
+                  check(list[3]?.textContent.includes('未收到共享')&&!list[3].querySelector('.pastStamp'),'waiting');
+                  check(list[2]?.textContent.includes('暂无新读数')&&list[2].querySelector('.pastStamp'),'known device time only');
+                  check(!document.querySelector('.noReading .balanceValue'),'no stale amounts');
                 }
               }
               check(document.documentElement.scrollWidth<=innerWidth+1,'viewport overflow');

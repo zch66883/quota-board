@@ -77,6 +77,11 @@ struct MeterSnapshot: Decodable {
     let partial, original: Bool?
     let error: String?
     let reading: StoreReading?
+    func lastVerified(at now: Date) -> Int? {
+        guard let value = reading, value.canShare, value.verified > 0,
+              value.verified <= Int(now.timeIntervalSince1970) + 120 else { return nil }
+        return value.verified
+    }
     func confirmed(at now: Date) -> StoreReading? {
         guard active, auth, partial == false, original == false, error == nil,
               let value = reading, value.fresh(at: now) else { return nil }
@@ -117,11 +122,13 @@ struct Sharing {
         guard data.valid else { throw SharingError.invalid }
         return data
     }
-    func reading(at now: Date) -> StoreReading? {
+    func meterSnapshot() -> MeterSnapshot? {
         let url = store.root.appendingPathComponent("apple-monitor.json")
-        guard let data = try? Data(contentsOf: url), data.count <= 65536,
-              let meter = try? JSONDecoder().decode(MeterSnapshot.self, from: data) else { return nil }
-        return meter.confirmed(at: now)
+        guard let data = try? Data(contentsOf: url), data.count <= 65536 else { return nil }
+        return try? JSONDecoder().decode(MeterSnapshot.self, from: data)
+    }
+    func reading(at now: Date) -> StoreReading? {
+        meterSnapshot()?.confirmed(at: now)
     }
     func privateKey() throws -> P256.KeyAgreement.PrivateKey {
         let file = try store.fm.attributesOfItem(atPath: senderURL.path)

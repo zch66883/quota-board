@@ -137,7 +137,7 @@
 <dialog id="guide" aria-labelledby="guideTitle">
  <div class="row spread"><h2 id="guideTitle">自动检查说明</h2><button class="icon close" aria-label="关闭"><svg><use href="#x"/></svg></button></div>
  <h3>读取 Apple 账户</h3><p>本应用通过 macOS 辅助功能打开 App Store 的账户和订阅页，读取余额、ChatGPT 续期日和标价。可能短暂显示 App Store 窗口。不会输入密码、充值或更改订阅。首次使用需要你本人允许辅助功能和通知。</p>
- <h3>什么时候提醒</h3><p>续期日前 3 天上午 9 点（北京时间）起，只有当同一账户显示的余额低于 ChatGPT 标价时才提醒。休眠后会补查，每个续期日最多通知一次。差额仅按订阅页价格计算，未计入可能的税费和其他支出。</p>
+ <h3>什么时候提醒</h3><p>续期日前 3 天上午 9 点（北京时间）起，只有当同一账户显示的余额低于 ChatGPT 标价时才提醒。检测到锁屏或休眠后会在解锁时补查，每个续期日最多通知一次。差额仅按订阅页价格计算，未计入可能的税费和其他支出。</p>
  <h3>后台运行</h3><p>平时每 12 小时读取一次，进入提醒期后每 3 小时读取一次。读取失败会重试，旧数据不会触发提醒。关闭窗口后会保留菜单栏图标。退出应用后自动检查暂停。</p>
  <h3>通过 Apple 订阅</h3><p>在这台 Mac 打开 App Store，点左下角账户头像，再点「Subscriptions（订阅）→ ChatGPT」。iPhone 可在「设置 → 你的姓名 → 订阅 → ChatGPT」查看续期日。实际扣费日可查 App Store 的购买记录或 Apple 收据。Apple 可能提前 24 小时扣款。</p>
  <button class="link" id="appleOpen">打开 Apple 订阅页 ↗</button>

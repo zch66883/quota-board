@@ -1,4 +1,15 @@
 import Foundation
+import CoreGraphics
+
+// A locked login session can remain active and App Store may still have a
+// process. Use the lock hint only to defer UI work. On systems without the
+// hint, the normal session, Accessibility and fresh-reading checks still apply.
+enum StoreSession {
+    static func locked(_ flags: [String: Any]?) -> Bool {
+        flags?["CGSSessionScreenIsLocked"] as? Bool == true
+    }
+    static var locked: Bool { locked(CGSessionCopyCurrentDictionary() as? [String: Any]) }
+}
 
 // Amounts with identical on-screen currency markers are compared as integer cents.
 // A bare "$" stays "$": the store label alone need not establish an ISO currency.

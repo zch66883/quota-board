@@ -85,6 +85,21 @@ import CryptoKit
         check(snapshot.administrator && snapshot.rows.count == 4, "all enrolled and waiting devices")
         check(snapshot.rows.compactMap(\.reading) == [small, large, small], "correct admin reads")
         check(snapshot.rows.last?.state == "waiting" && snapshot.rows.last?.reading == nil, "no invented values")
+        let absent = try holder.build(issues: [issue(51, nil), issue(54, nil)], using: admin, now: now)
+        check(absent.rows[0].state == "missing" && absent.rows[0].lastVerified == small.verified,
+              "past participation does not imply continued sharing")
+        check(absent.rows[0].reading == nil && absent.rows[0].identity == nil, "time only for absent reports")
+        check(absent.rows[1].state == "waiting" && absent.rows[1].lastVerified == nil, "no history if never seen")
+        let noRemoteData = String(decoding: try JSONEncoder().encode(absent.rows.filter { !$0.mine }), as: UTF8.self)
+        check(!noRemoteData.contains("2031-01-23") && !noRemoteData.contains("cents"), "no old amounts for withdrawn data")
+        let memberWithoutKey: P256.KeyAgreement.PrivateKey? = nil
+        let noKey = try holder.build(issues: list, using: memberWithoutKey, now: now)
+        check(noKey.rows.count == 1 && noKey.rows[0].mine, "no team history even on a device with pins but no key")
+        try write(c, small, options: ["error":"account"])
+        let failedLocal = try holder.build(issues: [], using: admin, now: now, offline: true)
+        check(failedLocal.rows[0].lastVerified == small.verified && failedLocal.rows[0].reading == nil,
+              "local error retains only time in team view")
+        try write(c, small)
         let none: P256.KeyAgreement.PrivateKey? = nil
         let member = try Board(sharing: a).build(issues: list, using: none, now: now)
         check(!member.administrator && member.rows.count == 1 && member.rows[0].reading == small, "only own reading")
@@ -100,6 +115,7 @@ import CryptoKit
         let old = try RenewalBox.seal(earlier, issue: 51, recipient: admin.publicKey, sender: a.privateKey())
         let replay = try holder.build(issues: [issue(51, old)], using: admin, now: now)
         check(replay.rows[0].state == "outdated" && replay.rows[0].reading == nil, "older read refused")
+        check(replay.rows[0].lastVerified == small.verified, "older read cannot rewind displayed time")
         let damaged = try holder.build(issues: [issue(51, corrupt)], using: admin, now: now)
         check(damaged.rows[0].state == "invalid" && damaged.rows[0].reading == nil, "invalid report hidden")
         for opt in [["partial":true], ["original":true], ["auth":false], ["active":false]] {

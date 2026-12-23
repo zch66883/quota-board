@@ -200,10 +200,21 @@ final class Watch:NSObject,UNUserNotificationCenterDelegate {
         guard AXIsProcessTrusted() else {authorizeAccess();return}
         refresh(manual:true)
     }
+    // Leave a check due. The regular timer will pick it up on unlock, without
+    // opening App Store on the lock screen or waiting out a network retry.
+    private func pauseIfLocked() -> Bool {
+        guard !session || StoreSession.locked else {return false}
+        if state.busy || state.error != StoreFailure.session.rawValue || state.nextTry != nil {
+            state.busy=false;state.error=StoreFailure.session.rawValue;state.nextTry=nil
+            changed()
+        }
+        return true
+    }
     private func refresh(manual:Bool){
         guard !state.busy,session else{return}
         state.auth=AXIsProcessTrusted()
         guard state.auth else {failed(.access);return}
+        guard !pauseIfLocked() else {return}
         let owned=state.ownedPanel ?? (state.progress?.contains("officialURL") == true)
         state.busy=true;state.progress=[];state.attempt=clock();runID+=1;let token=runID;changed()
         DispatchQueue.main.asyncAfter(deadline:.now()+75){[weak self] in
@@ -221,6 +232,7 @@ final class Watch:NSObject,UNUserNotificationCenterDelegate {
         NSWorkspace.shared.openApplication(at:url,configuration:config){[weak self] app,error in
             DispatchQueue.main.async {
                 guard let self=self,self.state.busy,self.runID==token else{return}
+                guard !self.pauseIfLocked() else {return}
                 guard let app=app,app.bundleIdentifier==AppleReader.bundle,app.bundleURL?.standardizedFileURL==url.standardizedFileURL,
                       error==nil else {self.failed(.app);return}
                 DispatchQueue.global(qos:.utility).async {
@@ -229,6 +241,7 @@ final class Watch:NSObject,UNUserNotificationCenterDelegate {
                     let result=Result{try reader.run()}
                     DispatchQueue.main.async {
                         guard self.state.busy,self.runID==token else{return}
+                        guard !self.pauseIfLocked() else {return}
                         if wasHidden && !app.isActive {_=app.hide()}
                         self.state.progress=reader.progress
                         self.state.ownedPanel=reader.leftView || (owned && reader.progress.contains("sidebar")==false)
@@ -240,7 +253,6 @@ final class Watch:NSObject,UNUserNotificationCenterDelegate {
                             self.state.partial=true
                             self.state.latestDate=plan.next;self.state.latestPrice=plan.price;self.state.planAt=self.clock()
                         }
-                        guard self.session else {self.failed(.session);return}
                         switch result {
                         case .success(let read): self.success(read)
                         case .failure(let e): self.failed((e as? StoreFailure) ?? .unavailable)
@@ -267,6 +279,7 @@ final class Watch:NSObject,UNUserNotificationCenterDelegate {
     private func tryNotify(_ r:StoreReading){
         guard !submitting,permitted,state.error==nil,state.original != true,state.auth,
               RenewalPolicy.shouldAlert(r,now:Date(),last:state.alerted) else{return}
+        guard !pauseIfLocked() else {return}
         submitting=true
         let message=UNMutableNotificationContent()
         message.title="Apple 余额不足以续费 ChatGPT"
